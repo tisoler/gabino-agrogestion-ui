@@ -97,6 +97,8 @@ export interface Campania {
   alquilerQqHa: number | null
   alquilerPrecioXQq: number | null
   fechaSiembra: string | null
+  /** Manual crudo (lo que se edita y persiste; puede diferir de la efectiva). */
+  fechaSiembraManual: string | null
   /** Origen de la fecha: labor de siembra (no editable) o manual. */
   fechaSiembraOrigen?: {
     fuente: 'labor' | 'manual'

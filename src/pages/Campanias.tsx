@@ -77,6 +77,7 @@ export default function Campanias() {
   const filterLoteIds = filtros.loteIds
   const filterCultivoIds = filtros.cultivoIds
   const filterVariedadIds = filtros.variedadIds
+  const filterSeguro = filtros.seguro
   const filterEmpresasVisibles = isAdmin ? empresas : empresas.filter((e) => userEmpresas.includes(e.id))
 
   // Catálogos para los selects de filtro y para la creación
@@ -151,7 +152,9 @@ export default function Campanias() {
     lotes,
     cultivos,
     variedades,
+    seguro,
   ]: [
+      string,
       string,
       string,
       string,
@@ -167,6 +170,8 @@ export default function Campanias() {
     if (lotes) params.idLote = lotes
     if (cultivos) params.idCultivo = cultivos
     if (variedades) params.idVariedad = variedades
+    if (seguro === 'con') params.tieneSeguro = true
+    else if (seguro === 'sin') params.tieneSeguro = false
     const res = await api.get('/campanias', { params })
     return res.data as CampaniaListItem[]
   }
@@ -181,6 +186,7 @@ export default function Campanias() {
         lotesEfectivos.join(','),
         filterCultivoIds.join(','),
         variedadIdsEfectivos.join(','),
+        filterSeguro.join(','),
       ]
       : null,
     campaniasFetcher,
@@ -234,7 +240,8 @@ export default function Campanias() {
     filterCampoIds.length > 0 ||
     lotesEfectivos.length > 0 ||
     filterCultivoIds.length > 0 ||
-    variedadIdsEfectivos.length > 0
+    variedadIdsEfectivos.length > 0 ||
+    filterSeguro.length > 0
 
   const goToDetail = (id: number) => navigate(`/campanias/${id}`)
   const goToCreate = () => navigate('/campanias/nueva')
@@ -379,6 +386,21 @@ export default function Campanias() {
               placeholder={filterCultivoIds.length === 0 ? 'Elegí cultivo' : 'Todas'}
               etiqueta="variedad"
               vacio="Elegí un cultivo primero."
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground px-0.5">
+              Seguro
+            </label>
+            <MultiselectFilter
+              value={filterSeguro}
+              opciones={[
+                { value: 'con', label: 'Con seguro' },
+                { value: 'sin', label: 'Sin seguro' },
+              ]}
+              onChange={(next) => setFiltros({ seguro: next })}
+              placeholder="Todos"
+              etiqueta="seguro"
             />
           </div>
         </div>

@@ -7,6 +7,8 @@ export interface CampaniasFiltros {
   loteIds: number[]
   cultivoIds: number[]
   variedadIds: number[]
+  /** 'con' = con seguro gestionado, 'sin' = sin seguro. Vacío = todos. */
+  seguro: string[]
 }
 
 export interface CampaniasFiltrosContextType {

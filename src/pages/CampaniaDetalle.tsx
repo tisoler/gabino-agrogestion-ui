@@ -343,6 +343,33 @@ async function syncDetalle<T extends { id: number; idCampania: number }>(
 // ---------------------------------------------------------------------------
 // Componente principal
 // ---------------------------------------------------------------------------
+/**
+ * Labor de siembra con fecha más temprana (misma regla que el backend:
+ * el nombre contiene "siembra" salvo "resiembra"). Se resuelve el nombre
+ * desde la relación o el catálogo (para filas nuevas aún sin guardar).
+ */
+function esLaborSiembraLocal(nombre: unknown): boolean {
+  const n = String(nombre ?? '').toLowerCase()
+  return n.includes('siembra') && !n.includes('resiembra')
+}
+
+function siembraTemprana(
+  rows: CampaniaLaborDetalle[],
+  catalog: LaborItem[],
+): { id: number; fecha: string; nombre: string } | null {
+  const candidatas = rows
+    .map((l) => ({
+      id: l.id,
+      fecha: l.fecha ?? '',
+      nombre: l.labor?.nombre
+        ?? catalog.find((o) => o.id === l.idLabor)?.nombre
+        ?? '',
+    }))
+    .filter((l) => l.fecha !== '' && esLaborSiembraLocal(l.nombre))
+    .sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : a.id - b.id))
+  return candidatas.length > 0 ? candidatas[0] : null
+}
+
 export default function CampaniaDetalle() {
   const navigate = useNavigate()
   const volver = useVolver('/campanias')
@@ -469,7 +496,7 @@ export default function CampaniaDetalle() {
   // este flag, el useEffect de abajo re-sincronizaría TODO el state desde
   // el servidor — pisando los deletes pendientes, las ediciones sin guardar
   // y haciendo que la fila borrada "vuelva".
-  const { data: campania, isLoading: loadingCampania, error: errorCampania } = useSWR<Campania>(
+  const { data: campania, isLoading: loadingCampania, error: errorCampania, mutate: mutateCampania } = useSWR<Campania>(
     canRead && !isNew ? `/campanias/${params.id}` : null,
     fetcher,
     { revalidateOnFocus: false }
@@ -517,7 +544,11 @@ export default function CampaniaDetalle() {
       precioXQq: campania.precioXQq != null ? String(campania.precioXQq) : '',
       alquilerQqHa: campania.alquilerQqHa != null ? String(campania.alquilerQqHa) : '',
       alquilerPrecioXQq: campania.alquilerPrecioXQq != null ? String(campania.alquilerPrecioXQq) : '',
-      fechaSiembra: campania.fechaSiembra ? String(campania.fechaSiembra).slice(0, 10) : '',
+      fechaSiembra: campania.fechaSiembraManual
+        ? String(campania.fechaSiembraManual).slice(0, 10)
+        : campania.fechaSiembra
+          ? String(campania.fechaSiembra).slice(0, 10)
+          : '',
       idAseguradora: campania.idAseguradora ?? null,
       qqAsegurados: campania.qqAsegurados != null ? String(campania.qqAsegurados) : '',
       comercializacionPct: campania.comercializacionPct != null ? String(campania.comercializacionPct) : '',
@@ -602,6 +633,43 @@ export default function CampaniaDetalle() {
   const alquilerPrecioGuardado =
     cabecera.alquilerPrecioXQq === '' ? null : parseFloat(cabecera.alquilerPrecioXQq)
   const alquilerPrecioEfectivo = alquilerPrecioGuardado ?? pizarraAlquilerQq ?? null
+
+  // Fecha de siembra optimista: si hay labor de siembra en el estado local
+  // (aunque aún no se haya guardado), la fecha efectiva es la más temprana y
+  // el input se muestra bloqueado igual que cuando lo confirma el servidor
+  // al guardar. Misma regla que el backend (contiene "siembra", no "resiembra").
+  // Al eliminar la labor, se vuelve al valor manual en el acto y se persiste
+  // al guardar.
+  const siembraLocal = useMemo(
+    () => siembraTemprana(labores, catalogLabores),
+    [labores, catalogLabores],
+  )
+  const siembraGuardada = useMemo(
+    () => siembraTemprana(laboresSaved, catalogLabores),
+    [laboresSaved, catalogLabores],
+  )
+
+  // Efectiva a mostrar: la local manda (cubre agregar, editar y eliminar sin
+  // guardar). Si el servidor informa labor pero ya no hay ni local ni
+  // guardada, se confía en el servidor (dato más nuevo que el estado local).
+  // Durante el guardado se ignora el origen del servidor: el snapshot ya se
+  // reconstruyó sin la fila eliminada pero la respuesta fresca aún no llegó,
+  // y mostrarla haría parpadear la fecha vieja.
+  const servidorBloquea = campania?.fechaSiembraOrigen?.fuente === 'labor'
+  const siembraEfectiva = siembraLocal
+    ?? (!siembraGuardada && !isSaving && servidorBloquea
+      ? {
+        id: -1,
+        fecha: campania?.fechaSiembra ?? '',
+        nombre: campania?.fechaSiembraOrigen?.laborNombre ?? 'siembra',
+      }
+      : null)
+
+  const fechaSiembraVista = siembraEfectiva && siembraEfectiva.fecha
+    ? siembraEfectiva.fecha.slice(0, 10)
+    : cabecera.fechaSiembra
+  const siembraBloqueada = siembraEfectiva != null
+  const siembraLaborNombre = siembraEfectiva?.nombre ?? 'siembra'
 
   const resultados = useMemo(() => calcularResultados({
     supSembrada: parseFloat(cabecera.supSembrada) || 0,
@@ -747,15 +815,18 @@ export default function CampaniaDetalle() {
   const removeLabor = (id: number) => {
     if (!confirm('¿Eliminar esta labor?')) return
     setLabores((arr) => arr.filter((l) => l.id !== id))
-    // Sólo marcar para DELETE si ya está en el servidor (id real)
+    // Sólo marcar para DELETE si ya está en el servidor (id real).
+    // Se mantiene en el snapshot guardado hasta que el guardado la borre:
+    // así la fecha de siembra optimista detecta que el usuario la eliminó
+    // (había guardada y ya no está en el estado) y vuelve al valor manual.
+    // syncDetalle reconstruye el snapshot al guardar, así que no queda
+    // rastro de la fila eliminada.
     if (id > 0) {
       setPendingLaborDeletes((prev) => {
         const next = new Set(prev)
         next.add(id)
         return next
       })
-      // Sacarla también del snapshot guardado, ya no la esperamos
-      setLaboresSaved((arr) => arr.filter((l) => l.id !== id))
     }
     bumpDirty()
   }
@@ -941,6 +1012,19 @@ export default function CampaniaDetalle() {
         buildInsumoOrCostoPayload,
       )
 
+      // 5) La fecha de siembra efectiva la calcula el servidor (p. ej. desde
+      // una labor de siembra recién agregada o eliminada): revalidar la
+      // producción y reflejar el valor MANUAL en la cabecera (la efectiva se
+      // deriva en la vista). El effect de carga está protegido y no pisa el
+      // resto del estado.
+      const fresh = await mutateCampania()
+      const fManual = (fresh as Campania | undefined)?.fechaSiembraManual
+      if (fManual !== undefined) {
+        const iso = fManual ? String(fManual).slice(0, 10) : ''
+        setCabecera((c) => ({ ...c, fechaSiembra: iso }))
+        setCabeceraSaved((s) => ({ ...s, fechaSiembra: iso }))
+      }
+
       return true
     } catch (e) {
       console.error('save failed', e)
@@ -961,7 +1045,7 @@ export default function CampaniaDetalle() {
     labores, laboresSaved, pendingLaborDeletes,
     insumos, insumosSaved, pendingInsumoDeletes,
     costos, costosSaved, pendingCostoDeletes,
-    refetchLabores, refetchInsumos, refetchCostos,
+    refetchLabores, refetchInsumos, refetchCostos, mutateCampania,
   ])
 
   // Ref siempre apunta a la última versión de save (para el effect de debounce)
@@ -1279,17 +1363,17 @@ export default function CampaniaDetalle() {
           <Field label="Fecha de siembra">
             <input
               type="date"
-              value={cabecera.fechaSiembra}
+              value={fechaSiembraVista}
               onChange={(e) => setCab('fechaSiembra', e.target.value)}
-              disabled={campania?.fechaSiembraOrigen?.fuente === 'labor'}
-              title={campania?.fechaSiembraOrigen?.fuente === 'labor'
-                ? `Se define en la labor "${campania.fechaSiembraOrigen?.laborNombre ?? 'siembra'}"`
+              disabled={siembraBloqueada}
+              title={siembraBloqueada
+                ? `Se define en la labor "${siembraLaborNombre}"`
                 : undefined}
-              className={inputCls + (campania?.fechaSiembraOrigen?.fuente === 'labor' ? ' bg-muted/50' : '')}
+              className={inputCls + (siembraBloqueada ? ' bg-muted/50' : '')}
             />
-            {campania?.fechaSiembraOrigen?.fuente === 'labor' && (
+            {siembraBloqueada && (
               <p className="text-[11px] text-muted-foreground">
-                Se define en la labor “{campania.fechaSiembraOrigen?.laborNombre ?? 'siembra'}”
+                Se define en la labor “{siembraLaborNombre}”
               </p>
             )}
           </Field>
