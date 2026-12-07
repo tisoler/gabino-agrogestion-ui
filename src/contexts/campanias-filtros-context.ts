@@ -9,6 +9,8 @@ export interface CampaniasFiltros {
   variedadIds: number[]
   /** 'con' = con seguro gestionado, 'sin' = sin seguro. Vacío = todos. */
   seguro: string[]
+  /** Estados fenológicos. Vacío = todos. */
+  estados: string[]
 }
 
 export interface CampaniasFiltrosContextType {

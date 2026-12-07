@@ -12,6 +12,7 @@ const filtrosVacios: CampaniasFiltros = {
   cultivoIds: [],
   variedadIds: [],
   seguro: [],
+  estados: [],
 }
 
 /**

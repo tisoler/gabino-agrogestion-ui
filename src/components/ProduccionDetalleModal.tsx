@@ -5,7 +5,7 @@ import { useAuth } from '../contexts/auth-context'
 import { useCotizacionDolar, fmtPrecioInsumo } from '../lib/moneda'
 import {
   calcularResultados, costoTotalCostoRowHa, costoPonderadoHa, costoPonderadoInsumoRowHa,
-  fmtNumero, fmtMoneda, fmtQQHa,
+  fmtNumero, fmtMoneda, fmtQQHa, ESTADO_META,
   type Campania, type CampaniaInsumoDetalle, type CampaniaLaborDetalle, type CampaniaCostoDetalle,
 } from '../lib/campanias'
 import { fmtFecha } from '../lib/prescripciones'
@@ -105,6 +105,18 @@ export default function ProduccionDetalleModal({ campaniaId, onClose }: Producci
                   <CampoValor label="Sup. sembrada (ha)" value={fmtNumero(campania.supSembrada, 2)} />
                   <CampoValor label="Sup. cosechada (ha)" value={fmtNumero(campania.supCosechada, 2)} />
                   <CampoValor label="Fecha de siembra" value={fmtFecha(campania.fechaSiembra)} />
+                  <div className="space-y-1">
+                    <p className={labelCls}>Estado</p>
+                    <p>
+                      {campania.estado ? (
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider ${ESTADO_META[campania.estado].cls}`}>
+                          {ESTADO_META[campania.estado].label}
+                        </span>
+                      ) : (
+                        <span className={valueCls}>—</span>
+                      )}
+                    </p>
+                  </div>
                   <CampoValor label="Empresa de seguros" value={campania.aseguradora?.nombre ?? '—'} />
                   <CampoValor label="QQ asegurados" value={campania.qqAsegurados != null ? fmtNumero(campania.qqAsegurados, 2) : '—'} />
                   <CampoValor label="Produc. neta total (qq)" value={fmtNumero(campania.prodNetaTotalQq, 2)} />

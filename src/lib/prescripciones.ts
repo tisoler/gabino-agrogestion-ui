@@ -23,6 +23,8 @@ export interface PrescripcionListItem {
   labor: { id: number; nombre: string } | null
   insumoCount: number
   lotesCount?: number
+  /** Campos/lotes de todas las producciones abarcadas (incluye secundarios). */
+  lotesExtra?: { campo: string | null; lote: string }[]
   /** Ámbito productor de la numeración (empresa de los lotes). */
   numEmpresa: number
   /** Año de la fecha en 2 dígitos (el secuencial reinicia cada año). */

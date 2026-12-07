@@ -138,6 +138,14 @@ export default function Prescripciones() {
         (p.campania?.lote?.descripcion || '').toLowerCase().includes(term) ||
         (p.labor?.nombre || '').toLowerCase().includes(term)
       ) return true
+      // Campos/lotes secundarios de prescripciones multi-lote.
+      if (
+        (p.lotesExtra ?? []).some(
+          (x) =>
+            (x.campo || '').toLowerCase().includes(term) ||
+            x.lote.toLowerCase().includes(term),
+        )
+      ) return true
       // Número de prescripción: coincide "12-26-104", "104" o el id anterior.
       return fmtNroPrescripcion(p.numEmpresa, p.numAnio, p.numero).toLowerCase().includes(term) ||
         String(p.numero ?? '').includes(term) ||

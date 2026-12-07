@@ -19,7 +19,7 @@ import { useVolver } from '../lib/navegacion'
 import {
   fmtMoneda, fmtNumero, fmtQQHa, fmtNroCampania, todayLocalISO,
   costoPonderadoHa, costoPonderadoInsumoRowHa, costoTotalCostoRowHa,
-  calcularResultados, periodosCampania,
+  calcularResultados, periodosCampania, ESTADO_META,
   type Campania, type CampaniaLaborDetalle, type CampaniaInsumoDetalle,
   type CampaniaCostoDetalle, type LaborItem, type InsumoItem, type CostoItem,
   type CategoriaInsumoItem,
@@ -1376,6 +1376,18 @@ export default function CampaniaDetalle() {
                 Se define en la labor “{siembraLaborNombre}”
               </p>
             )}
+          </Field>
+          <Field label="Estado">
+            {campania?.estado ? (
+              <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold uppercase tracking-wider ${ESTADO_META[campania.estado].cls}`}>
+                {ESTADO_META[campania.estado].label}
+              </span>
+            ) : (
+              <span className="text-sm text-muted-foreground">—</span>
+            )}
+            <p className="text-[11px] text-muted-foreground">
+              Pre-siembra sin fecha · vegetativo/floración por días desde siembra (60) · cosechado con sup. cosechada
+            </p>
           </Field>
           <NumField label="Produc. neta total (qq)" field="prodNetaTotalQq" cabecera={cabecera} setCab={setCab} />
           <NumField label="Precio ($/qq)" field="precioXQq" cabecera={cabecera} setCab={setCab} />

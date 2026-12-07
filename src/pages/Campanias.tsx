@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import api from '../lib/api'
 import { useAuth } from '../contexts/auth-context'
-import { fmtMoneda, fmtNumero, fmtQQHa, fmtNroCampania, periodosCampania } from '../lib/campanias'
+import { fmtMoneda, fmtNumero, fmtQQHa, fmtNroCampania, periodosCampania, ESTADO_META, type EstadoProduccion } from '../lib/campanias'
 import MultiselectFilter from '../components/MultiselectFilter'
 import SegurosModal from '../components/SegurosModal'
 import { useCampaniasFiltros } from '../contexts/campanias-filtros-context'
@@ -37,6 +37,8 @@ interface CampaniaListItem {
   } | null
   cultivo?: { id: number; nombre: string } | null
   variedad?: { id: number; nombre: string } | null
+  fechaSiembra: string | null
+  estado: EstadoProduccion
   totales: CampaniaListTotales
 }
 
@@ -78,6 +80,7 @@ export default function Campanias() {
   const filterCultivoIds = filtros.cultivoIds
   const filterVariedadIds = filtros.variedadIds
   const filterSeguro = filtros.seguro
+  const filterEstados = filtros.estados
   const filterEmpresasVisibles = isAdmin ? empresas : empresas.filter((e) => userEmpresas.includes(e.id))
 
   // Catálogos para los selects de filtro y para la creación
@@ -153,7 +156,9 @@ export default function Campanias() {
     cultivos,
     variedades,
     seguro,
+    estados,
   ]: [
+      string,
       string,
       string,
       string,
@@ -172,6 +177,7 @@ export default function Campanias() {
     if (variedades) params.idVariedad = variedades
     if (seguro === 'con') params.tieneSeguro = true
     else if (seguro === 'sin') params.tieneSeguro = false
+    if (estados) params.estados = estados
     const res = await api.get('/campanias', { params })
     return res.data as CampaniaListItem[]
   }
@@ -187,6 +193,7 @@ export default function Campanias() {
         filterCultivoIds.join(','),
         variedadIdsEfectivos.join(','),
         filterSeguro.join(','),
+        filterEstados.join(','),
       ]
       : null,
     campaniasFetcher,
@@ -241,7 +248,8 @@ export default function Campanias() {
     lotesEfectivos.length > 0 ||
     filterCultivoIds.length > 0 ||
     variedadIdsEfectivos.length > 0 ||
-    filterSeguro.length > 0
+    filterSeguro.length > 0 ||
+    filterEstados.length > 0
 
   const goToDetail = (id: number) => navigate(`/campanias/${id}`)
   const goToCreate = () => navigate('/campanias/nueva')
@@ -403,6 +411,20 @@ export default function Campanias() {
               etiqueta="seguro"
             />
           </div>
+          <div className="space-y-1">
+            <label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground px-0.5">
+              Estado
+            </label>
+            <MultiselectFilter
+              value={filterEstados}
+              opciones={(
+                Object.entries(ESTADO_META) as [EstadoProduccion, { label: string }][]
+              ).map(([value, meta]) => ({ value, label: meta.label }))}
+              onChange={(next) => setFiltros({ estados: next })}
+              placeholder="Todos"
+              etiqueta="estado"
+            />
+          </div>
         </div>
 
         {hasActiveFilters && (
@@ -494,12 +516,15 @@ export default function Campanias() {
                         {c.lote?.descripcion || `Lote #${c.idLote}`}
                       </h3>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="flex shrink-0 items-center gap-1.5 flex-wrap justify-end">
                       <span className="inline-flex items-center px-2 py-0.5 bg-accent border border-border rounded text-[11px] font-medium text-foreground tabular-nums">
                         N°{fmtNroCampania(c.numEmpresa, c.numAnio, c.numSeq)}
                       </span>
                       <span className="inline-flex items-center px-2 py-0.5 bg-accent border border-border rounded text-[11px] font-medium text-foreground">
                         {c.campania}
+                      </span>
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider ${ESTADO_META[c.estado].cls}`}>
+                        {ESTADO_META[c.estado].label}
                       </span>
                     </div>
                   </div>
@@ -637,7 +662,12 @@ export default function Campanias() {
                         </span>
                       </td>
                       <td className="px-4 py-3 text-sm text-muted-foreground whitespace-nowrap">
-                        {c.campania}
+                        <div className="flex flex-col gap-0.5">
+                          <span>{c.campania}</span>
+                          <span className={`self-start inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider ${ESTADO_META[c.estado].cls}`}>
+                            {ESTADO_META[c.estado].label}
+                          </span>
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         <span className="text-sm text-foreground">{c.lote?.campo?.nombre || '—'}</span>

@@ -97,6 +97,8 @@ export interface Campania {
   alquilerQqHa: number | null
   alquilerPrecioXQq: number | null
   fechaSiembra: string | null
+  /** Estado fenológico calculado por el servidor (ver backend). */
+  estado: EstadoProduccion | null
   /** Manual crudo (lo que se edita y persiste; puede diferir de la efectiva). */
   fechaSiembraManual: string | null
   /** Origen de la fecha: labor de siembra (no editable) o manual. */
@@ -120,6 +122,16 @@ export interface Campania {
   numEmpresa: number
   numAnio: number
   numSeq: number
+}
+
+/** Estados fenológicos (los calcula el backend; acá solo etiquetas/colores). */
+export type EstadoProduccion = 'pre-siembra' | 'vegetativo' | 'floracion' | 'cosechado'
+
+export const ESTADO_META: Record<EstadoProduccion, { label: string; cls: string }> = {
+  'pre-siembra': { label: 'Pre-siembra', cls: 'bg-muted text-muted-foreground' },
+  vegetativo: { label: 'Vegetativo', cls: 'bg-success-soft text-success' },
+  floracion: { label: 'Floración', cls: 'bg-warning-soft text-warning-foreground' },
+  cosechado: { label: 'Cosechado', cls: 'bg-info-soft text-info' },
 }
 
 /** Número visible de producción: "5-26-7" (empresa-año 2 dígitos-secuencial). */
