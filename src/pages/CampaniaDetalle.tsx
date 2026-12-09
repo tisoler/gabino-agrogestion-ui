@@ -691,6 +691,26 @@ export default function CampaniaDetalle() {
     [insumos, supSembradaNum],
   )
 
+  // Rinde de indiferencia (qq/ha): rinde con el que la producción sale derecha
+  // (ni gana ni pierde). Costos directos + alquiler por ha, divididos por el
+  // precio neto de comercialización. Precio de referencia: el de venta si está
+  // cargado, si no el de pizarra (sirve como referencia hasta la cosecha).
+  const precioVentaQq = parseFloat(cabecera.precioXQq) || 0
+  const precioRefQq: number | null = precioVentaQq > 0 ? precioVentaQq : pizarraAlquilerQq
+  const precioRefFuente: 'venta' | 'pizarra' = precioVentaQq > 0 ? 'venta' : 'pizarra'
+  const rindeIndiferencia = useMemo((): number | null => {
+    const pct = parseFloat(cabecera.comercializacionPct) || 0
+    const denom = (precioRefQq ?? 0) * (1 - pct / 100)
+    if (!(denom > 0)) return null
+    const numerador =
+      resultados.costoAlquilerHa +
+      resultados.costoTotalLaboresHa +
+      resultados.costoTotalInsumosHa +
+      resultados.costoTotalCostosHa +
+      resultados.costoCosechaHa
+    return numerador / denom
+  }, [resultados, cabecera.comercializacionPct, precioRefQq])
+
   // Prescripciones presentes en la producción: dan el color de agrupación de
   // las filas de labor e insumo que las originaron.
   const prescripcionIds = useMemo(() => {
@@ -1180,7 +1200,7 @@ export default function CampaniaDetalle() {
   return (
     <div className="space-y-5 pb-20 md:pb-0">
       {/* Header */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="flex flex-wrap items-center min-[880px]:items-stretch gap-x-3 gap-y-2">
         <button
           onClick={volver}
           className="p-2 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer shrink-0"
@@ -1189,7 +1209,7 @@ export default function CampaniaDetalle() {
           <ArrowLeft className="size-4" strokeWidth={1.75} />
         </button>
         <div className="min-w-0 min-[880px]:flex-none">
-          <h1 className="text-2xl font-semibold text-foreground tracking-tight truncate">
+          <h1 className="text-xl min-[880px]:text-2xl font-semibold text-foreground tracking-tight truncate">
             {isNew
               ? 'Nueva producción'
               : campania
@@ -1203,28 +1223,59 @@ export default function CampaniaDetalle() {
           </p>
         </div>
         {!isNew && campaniaId !== null && (
+          <div className="basis-full min-[880px]:hidden" aria-hidden />
+        )}
+        {!isNew && campaniaId !== null && (
           <div
-            className="flex flex-1 min-w-0 items-center justify-end gap-2.5 px-4 py-2 bg-success-soft border border-success/30 rounded-md min-[880px]:flex-none min-[880px]:basis-auto min-[880px]:justify-center min-[880px]:mx-auto min-[880px]:min-w-[210px] min-[880px]:px-5"
-            title={resultados.rendimientoQqHa === 0 ? 'Ingresá producción neta y superficie cosechada para calcularlo' : undefined}
+            className="flex flex-1 min-w-0 items-stretch justify-end min-[880px]:flex-none min-[880px]:basis-auto min-[880px]:justify-center min-[880px]:mx-auto"
           >
-            <Sprout className="size-4 text-primary shrink-0" strokeWidth={1.75} />
-            <div className="leading-tight">
-              <p className="hidden min-[480px]:block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Rendimiento
-              </p>
-              <p className="text-base font-semibold text-foreground tabular-nums whitespace-nowrap">
-                {fmtNumero(resultados.rendimientoQqHa, 2)}
-                <span className="text-xs text-muted-foreground font-normal ml-1">qq/ha</span>
-              </p>
+            <div
+              className="flex items-center gap-2 px-2 py-1.5 bg-success-soft border border-success/30 rounded-l-md min-[640px]:px-3 min-[880px]:gap-2.5 min-[880px]:px-4 min-[880px]:py-2"
+              title={resultados.rendimientoQqHa === 0 ? 'Ingresá producción neta y superficie cosechada para calcularlo' : undefined}
+            >
+              <Sprout className="hidden min-[640px]:block size-3.5 min-[880px]:size-4 text-primary shrink-0" strokeWidth={1.75} />
+              <div className="leading-tight">
+                <p className="block text-[9px] min-[640px]:text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Rendimiento
+                </p>
+                <p className="text-sm min-[880px]:text-base font-semibold text-foreground tabular-nums whitespace-nowrap">
+                  {fmtNumero(resultados.rendimientoQqHa, 2)}
+                  <span className="text-xs text-muted-foreground font-normal ml-1">qq/ha</span>
+                </p>
+              </div>
+            </div>
+            <div
+              className="flex items-center gap-2 px-2 py-1.5 bg-muted border border-l-0 border-border rounded-r-md min-[640px]:px-3 min-[880px]:gap-2.5 min-[880px]:px-4 min-[880px]:py-2"
+              title={
+                rindeIndiferencia == null
+                  ? 'Sin precio de referencia (ni venta ni pizarra para este cultivo)'
+                  : 'Rinde con el que la producción sale derecha (ni gana ni pierde): costos directos + alquiler por ha, sobre precio neto de comercialización'
+              }
+            >
+              <div className="leading-tight">
+                <p className="block text-[9px] min-[640px]:text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <span className="min-[640px]:hidden">R. indiferencia</span>
+                  <span className="hidden min-[640px]:inline">Rinde indiferencia</span>
+                </p>
+                <p className="text-[13px] min-[880px]:text-sm font-medium text-muted-foreground tabular-nums whitespace-nowrap">
+                  {rindeIndiferencia == null ? '—' : fmtNumero(rindeIndiferencia, 2)}
+                  <span className="text-xs font-normal ml-1">qq/ha</span>
+                </p>
+                {precioRefQq != null && (
+                  <p className="text-[10px] text-muted-foreground/80 tabular-nums whitespace-nowrap">
+                    {precioRefFuente === 'venta' ? 'Venta' : 'Pizarra'} · {fmtMoneda(precioRefQq, 0)}/qq
+                  </p>
+                )}
+              </div>
             </div>
           </div>
         )}
-        <div className="flex items-center gap-2 shrink-0 ml-auto basis-full justify-end min-[880px]:basis-auto">
+        <div className="flex flex-row items-stretch gap-1.5 min-[640px]:gap-2 shrink-0 ml-auto justify-end min-[880px]:basis-auto">
           {!isNew && (
             <button
               onClick={handleExport}
               disabled={isExporting}
-              className="inline-flex items-center gap-2 px-3 py-2 border border-border rounded-md text-sm font-medium text-foreground hover:bg-accent transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              className="inline-flex flex-col min-[640px]:flex-row items-center justify-center gap-0.5 min-[640px]:gap-2 px-2 min-[640px]:px-3 py-2 border border-border rounded-md text-sm font-medium text-foreground hover:bg-accent transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               title="Exportar a XLS"
             >
               {isExporting ? (
@@ -1232,7 +1283,7 @@ export default function CampaniaDetalle() {
               ) : (
                 <FileDown className="size-4" strokeWidth={1.75} />
               )}
-              <span>Exportar</span>
+              <span className="text-[11px] min-[640px]:text-sm leading-tight text-center">Exportar</span>
             </button>
           )}
           {campaniaId !== null && (
@@ -2043,10 +2094,10 @@ function SaveButton({
       <button
         type="button"
         disabled
-        className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-md text-sm font-medium shadow-sm opacity-80 cursor-not-allowed cursor-pointer"
+        className="inline-flex flex-col min-[640px]:flex-row items-center justify-center gap-0.5 min-[640px]:gap-2 px-2 min-[640px]:px-3 min-[880px]:px-4 py-2 bg-primary text-primary-foreground rounded-md text-sm font-medium shadow-sm opacity-80 cursor-not-allowed cursor-pointer"
       >
         <Loader2 className="size-4 animate-spin" />
-        <span>Guardando…</span>
+        <span className="text-[11px] min-[640px]:text-sm leading-tight text-center">Guardando…</span>
       </button>
     )
   }
@@ -2055,10 +2106,10 @@ function SaveButton({
       <button
         type="button"
         onClick={onClick}
-        className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-md text-sm font-medium shadow-sm hover:opacity-90 transition-opacity cursor-pointer"
+        className="inline-flex flex-col min-[640px]:flex-row items-center justify-center gap-0.5 min-[640px]:gap-2 px-2 min-[640px]:px-3 min-[880px]:px-4 py-2 bg-primary text-primary-foreground rounded-md text-sm font-medium shadow-sm hover:opacity-90 transition-opacity cursor-pointer"
       >
         <Save className="size-4" />
-        <span>Guardar</span>
+        <span className="text-[11px] min-[640px]:text-sm leading-tight text-center">Guardar</span>
       </button>
     )
   }
@@ -2066,11 +2117,11 @@ function SaveButton({
     <button
       type="button"
       disabled
-      className="inline-flex items-center justify-center gap-2 px-4 py-2 border border-border bg-muted/40 text-muted-foreground rounded-md text-sm font-medium cursor-not-allowed cursor-pointer"
+      className="inline-flex flex-col min-[640px]:flex-row items-center justify-center gap-0.5 min-[640px]:gap-2 px-2 min-[640px]:px-3 min-[880px]:px-4 py-2 border border-border bg-muted/40 text-muted-foreground rounded-md text-sm font-medium cursor-not-allowed cursor-pointer"
       title="Todos los cambios están guardados"
     >
       <Check className="size-4" />
-      <span>Guardado</span>
+      <span className="text-[11px] min-[640px]:text-sm leading-tight text-center">Guardado</span>
     </button>
   )
 }
