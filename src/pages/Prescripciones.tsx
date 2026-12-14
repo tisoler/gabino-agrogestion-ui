@@ -11,6 +11,7 @@ import { fmtFecha, fmtHa, fmtNroPrescripcion, type PrescripcionListItem } from '
 import { periodosCampania } from '../lib/campanias'
 import MultiselectFilter from '../components/MultiselectFilter'
 import LotesPrescripcionPopover from '../components/LotesPrescripcionPopover'
+import { usePrescripcionesFiltros } from '../contexts/prescripciones-filtros-context'
 
 const fetcher = (url: string) => api.get(url).then((r) => r.data)
 
@@ -51,13 +52,14 @@ export default function Prescripciones() {
     return empresas.filter((e) => ids.includes(e.id))
   }, [isAdmin, user, empresas])
 
-  // Filtros
-  const [filterEmpresaIds, setFilterEmpresaIds] = useState<number[]>([])
-  const [filterCampanias, setFilterCampanias] = useState<string[]>([])
-  const [filterCampoIds, setFilterCampoIds] = useState<number[]>([])
-  const [filterLoteIds, setFilterLoteIds] = useState<number[]>([])
-  const [filterLaborIds, setFilterLaborIds] = useState<number[]>([])
-  const [filterInsumoIds, setFilterInsumoIds] = useState<number[]>([])
+  // Filtros (viven en contexto para conservarlos al ir al detalle y volver).
+  const { filtros, setFiltros, resetFiltros } = usePrescripcionesFiltros()
+  const filterEmpresaIds = filtros.empresaIds
+  const filterCampanias = filtros.campanias
+  const filterCampoIds = filtros.campoIds
+  const filterLoteIds = filtros.loteIds
+  const filterLaborIds = filtros.laborIds
+  const filterInsumoIds = filtros.insumoIds
   const [searchTerm, setSearchTerm] = useState('')
 
   // Catálogos para los selects de filtro
@@ -159,12 +161,7 @@ export default function Prescripciones() {
     filterLaborIds.length > 0 || filterInsumoIds.length > 0
 
   const clearFilters = () => {
-    setFilterEmpresaIds([])
-    setFilterCampanias([])
-    setFilterCampoIds([])
-    setFilterLoteIds([])
-    setFilterLaborIds([])
-    setFilterInsumoIds([])
+    resetFiltros()
   }
 
   const goToDetail = (id: number) => navigate(`/prescripciones/${id}`)
@@ -259,7 +256,7 @@ export default function Prescripciones() {
             <MultiselectFilter
               value={filterEmpresaIds.map(String)}
               opciones={empresasVisibles.map((e) => ({ value: String(e.id), label: e.nombre }))}
-              onChange={(next) => setFilterEmpresaIds(next.map(Number))}
+              onChange={(next) => setFiltros({ empresaIds: next.map(Number) })}
               placeholder="Todos"
               etiqueta="productor"
             />
@@ -271,7 +268,7 @@ export default function Prescripciones() {
             <MultiselectFilter
               value={filterCampanias}
               opciones={periodosCampania().map((p) => ({ value: p, label: p }))}
-              onChange={setFilterCampanias}
+              onChange={(next) => setFiltros({ campanias: next })}
               placeholder="Todas"
               etiqueta="período"
             />
@@ -283,7 +280,7 @@ export default function Prescripciones() {
             <MultiselectFilter
               value={filterCampoIds.map(String)}
               opciones={camposDisponibles.map((c) => ({ value: String(c.value), label: c.label }))}
-              onChange={(next) => setFilterCampoIds(next.map(Number))}
+              onChange={(next) => setFiltros({ campoIds: next.map(Number) })}
               placeholder="Todos"
               etiqueta="campo"
             />
@@ -295,7 +292,7 @@ export default function Prescripciones() {
             <MultiselectFilter
               value={lotesEfectivos.map(String)}
               opciones={lotesFiltrados.map((l) => ({ value: String(l.id), label: l.descripcion || `Lote #${l.id}` }))}
-              onChange={(next) => setFilterLoteIds(next.map(Number))}
+              onChange={(next) => setFiltros({ loteIds: next.map(Number) })}
               placeholder="Todos"
               etiqueta="lote"
             />
@@ -307,7 +304,7 @@ export default function Prescripciones() {
             <MultiselectFilter
               value={filterLaborIds.map(String)}
               opciones={labores.map((l) => ({ value: String(l.id), label: l.nombre }))}
-              onChange={(next) => setFilterLaborIds(next.map(Number))}
+              onChange={(next) => setFiltros({ laborIds: next.map(Number) })}
               placeholder="Todas"
               etiqueta="labor"
             />
@@ -319,7 +316,7 @@ export default function Prescripciones() {
             <MultiselectFilter
               value={filterInsumoIds.map(String)}
               opciones={insumos.map((i) => ({ value: String(i.id), label: i.nombre }))}
-              onChange={(next) => setFilterInsumoIds(next.map(Number))}
+              onChange={(next) => setFiltros({ insumoIds: next.map(Number) })}
               placeholder="Todos"
               etiqueta="insumo"
             />

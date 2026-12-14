@@ -5,6 +5,7 @@ import CotizacionDolar from './CotizacionDolar'
 import CotizacionesPizarra from './CotizacionesPizarra'
 import NotificacionesBell from './NotificacionesBell'
 import { CampaniasFiltrosProvider } from '../contexts/CampaniasFiltrosContext'
+import { PrescripcionesFiltrosProvider } from '../contexts/PrescripcionesFiltrosContext'
 
 export default function Layout() {
   const [isCollapsed, setIsCollapsed] = useState(false)
@@ -25,7 +26,9 @@ export default function Layout() {
             <CotizacionDolar />
           </div>
           <CampaniasFiltrosProvider>
-            <Outlet />
+            <PrescripcionesFiltrosProvider>
+              <Outlet />
+            </PrescripcionesFiltrosProvider>
           </CampaniasFiltrosProvider>
         </div>
       </main>
