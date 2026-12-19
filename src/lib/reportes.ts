@@ -40,6 +40,8 @@ export interface CreateReportePayload {
   tipoCosecha?: TipoCosecha
   asesoramientoPorcentaje?: number
   aplicaIva?: boolean
+  /** Snapshot Precio Soja ($/qq); al editar, solo si se refrescó/editó. */
+  precioSojaQq?: number | null
   filas: FilaReportePayload[]
 }
 
@@ -62,6 +64,8 @@ export interface ResumenTotales {
   margenBrutoTotal: number
   margenBrutoMedioHa: number
   eqSoja: number | null
+  /** Precio vigente en pizarra ($/qq), para refrescar/editar (resumen). */
+  pizarraSojaQq: number | null
 }
 
 export interface DetalleFila {
@@ -93,6 +97,8 @@ export interface ReporteCalculado {
   tipoCosecha: TipoCosecha | null
   asesoramientoPorcentaje: number | null
   aplicaIva: boolean
+  /** Snapshot del precio Soja ($/qq) (resumen). */
+  precioSojaQq: number | null
   filas: (ResumenFila | DetalleFila)[]
   totales: ResumenTotales | DetalleTotales
 }
@@ -154,6 +160,16 @@ export async function crearReporte(payload: CreateReportePayload): Promise<Repor
 
 export async function actualizarReporte(id: number, payload: CreateReportePayload): Promise<ReporteCalculado> {
   const { data } = await api.patch(`/reportes/${id}`, payload)
+  return data
+}
+
+export async function refrescarPrecioSoja(id: number): Promise<ReporteCalculado> {
+  const { data } = await api.post(`/reportes/${id}/precio-soja/refrescar`)
+  return data
+}
+
+export async function actualizarPrecioSoja(id: number, precioSojaQq: number): Promise<ReporteCalculado> {
+  const { data } = await api.patch(`/reportes/${id}/precio-soja`, { precioSojaQq })
   return data
 }
 

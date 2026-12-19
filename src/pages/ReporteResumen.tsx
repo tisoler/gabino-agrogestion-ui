@@ -196,6 +196,7 @@ export default function ReporteResumen() {
         margenBrutoTotal: margenTotal,
         margenBrutoMedioHa: margenMedio,
         eqSoja: precioSoja ? margenMedio / precioSoja : null,
+        pizarraSojaQq: null,
       },
     }
   }, [filas, producciones])

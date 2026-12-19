@@ -1,14 +1,15 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import useSWR from 'swr'
 import {
   ArrowLeft, Printer, Pencil, AlertCircle, Loader2, Building2, Calendar, FileBarChart, ClipboardList, ArrowUpRight,
+  RefreshCw, Check,
 } from 'lucide-react'
 import api, { esErrorDeAcceso } from '../lib/api'
 import { useAuth } from '../contexts/auth-context'
 import { useVolver } from '../lib/navegacion'
 import {
-  TIPOS_REPORTE_LABEL, fmtPesos,
+  TIPOS_REPORTE_LABEL, fmtPesos, refrescarPrecioSoja, actualizarPrecioSoja, mensajeError,
   type ReporteCalculado, type ResumenFila, type ResumenTotales,
   type DetalleFila, type DetalleTotales,
 } from '../lib/reportes'
@@ -25,10 +26,56 @@ export default function ReporteVer() {
   const canRead = permisos.includes('lectura:reporte')
   const canWrite = permisos.includes('escritura:reporte')
 
-  const { data: reporte, error, isLoading } = useSWR<ReporteCalculado>(
+  const { data: reporte, error, isLoading, mutate } = useSWR<ReporteCalculado>(
     canRead && params.id ? `/reportes/${params.id}` : null,
     fetcher,
   )
+
+  const [precioSojaEdit, setPrecioSojaEdit] = useState<string | null>(null)
+  const [precioSojaBusy, setPrecioSojaBusy] = useState<'refresh' | 'save' | null>(null)
+  const [precioSojaError, setPrecioSojaError] = useState<string | null>(null)
+
+  // Draft derivado: el valor guardado manda hasta que el usuario edita (null = sin editar).
+  const precioGuardadoStr = reporte?.tipo === 'resumen_campania' && reporte.precioSojaQq != null
+    ? String(reporte.precioSojaQq)
+    : ''
+  const precioSojaDraft = precioSojaEdit ?? precioGuardadoStr
+  const setPrecioSojaDraft = (v: string) => setPrecioSojaEdit(v)
+
+  const handleRefrescarPrecio = async () => {
+    if (!reporte || precioSojaBusy) return
+    setPrecioSojaBusy('refresh')
+    setPrecioSojaError(null)
+    try {
+      await refrescarPrecioSoja(reporte.id as number)
+      setPrecioSojaEdit(null)
+      await mutate()
+    } catch (e) {
+      setPrecioSojaError(mensajeError(e, 'No se pudo refrescar el precio de pizarra.'))
+    } finally {
+      setPrecioSojaBusy(null)
+    }
+  }
+
+  const handleGuardarPrecio = async () => {
+    if (!reporte || precioSojaBusy) return
+    const v = Number(precioSojaDraft)
+    if (!Number.isFinite(v) || v <= 0) {
+      setPrecioSojaError('El precio debe ser mayor a 0.')
+      return
+    }
+    setPrecioSojaBusy('save')
+    setPrecioSojaError(null)
+    try {
+      await actualizarPrecioSoja(reporte.id as number, v)
+      setPrecioSojaEdit(null)
+      await mutate()
+    } catch (e) {
+      setPrecioSojaError(mensajeError(e, 'No se pudo guardar el precio.'))
+    } finally {
+      setPrecioSojaBusy(null)
+    }
+  }
 
   // Sin permiso sobre la empresa (403), inexistente (404) o sin sesión (401):
   // volver al listado.
@@ -145,7 +192,16 @@ export default function ReporteVer() {
 
           <div className="overflow-x-auto">
             {esResumen ? (
-              <ResumenTabla reporte={reporte} />
+              <ResumenTabla
+                reporte={reporte}
+                canWrite={canWrite}
+                precioDraft={precioSojaDraft}
+                setPrecioDraft={setPrecioSojaDraft}
+                onRefrescar={handleRefrescarPrecio}
+                onGuardarPrecio={handleGuardarPrecio}
+                precioBusy={precioSojaBusy}
+                precioError={precioSojaError}
+              />
             ) : (
               <DetalleTabla reporte={reporte} />
             )}
@@ -156,8 +212,28 @@ export default function ReporteVer() {
   )
 }
 
-function ResumenTabla({ reporte }: { reporte: ReporteCalculado }) {
+function ResumenTabla({
+  reporte,
+  canWrite,
+  precioDraft,
+  setPrecioDraft,
+  onRefrescar,
+  onGuardarPrecio,
+  precioBusy,
+  precioError,
+}: {
+  reporte: ReporteCalculado
+  canWrite: boolean
+  precioDraft: string
+  setPrecioDraft: (v: string) => void
+  onRefrescar: () => void
+  onGuardarPrecio: () => void
+  precioBusy: 'refresh' | 'save' | null
+  precioError: string | null
+}) {
   const totales = reporte.totales as ResumenTotales
+  const inputCls =
+    'w-32 px-2 py-1 bg-background border border-border rounded-md text-sm text-right tabular-nums focus:outline-none focus:ring-2 focus:ring-ring focus:border-primary'
   return (
     <table className="w-full text-left text-sm">
       <thead>
@@ -237,8 +313,72 @@ function ResumenTabla({ reporte }: { reporte: ReporteCalculado }) {
           <td className="px-4 py-2 text-right text-sm tabular-nums font-medium">{fmtPesos(totales.margenBrutoMedioHa)}</td>
         </tr>
         <tr className="bg-muted/30">
-          <td colSpan={6} className="px-4 py-2 text-sm text-muted-foreground">EQ Soja</td>
+          <td colSpan={6} className="px-4 py-2 text-sm text-muted-foreground">
+            EQ Soja
+            {precioError && (
+              <span className="ml-2 text-[11px] text-destructive">{precioError}</span>
+            )}
+          </td>
           <td className="px-4 py-2 text-right text-sm tabular-nums font-medium">{totales.eqSoja != null ? totales.eqSoja : '—'}</td>
+        </tr>
+        <tr className="bg-muted/30 print-hide">
+          <td colSpan={6} className="px-4 py-2 text-sm text-muted-foreground">
+            Precio Soja ($/qq)
+            {totales.pizarraSojaQq != null && (
+              <span className="ml-2 text-[11px] text-muted-foreground">
+                Pizarra · {fmtPesos(totales.pizarraSojaQq)}/qq
+              </span>
+            )}
+            {canWrite && (
+              <span className="ml-2 inline-flex items-center gap-1.5 align-middle">
+                <button
+                  type="button"
+                  onClick={onRefrescar}
+                  disabled={precioBusy != null || totales.pizarraSojaQq == null}
+                  title={
+                    totales.pizarraSojaQq == null
+                      ? 'Sin precio de pizarra vigente'
+                      : `Restablecer valor de pizarra (${fmtPesos(totales.pizarraSojaQq)}/qq)`
+                  }
+                  aria-label="Restablecer valor de pizarra"
+                  className="p-1 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {precioBusy === 'refresh' ? (
+                    <Loader2 className="size-4 animate-spin" strokeWidth={1.75} />
+                  ) : (
+                    <RefreshCw className="size-4" strokeWidth={1.75} />
+                  )}
+                </button>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  value={precioDraft}
+                  onChange={(e) => setPrecioDraft(e.target.value)}
+                  placeholder="—"
+                  aria-label="Precio Soja ($/qq)"
+                  className={inputCls}
+                />
+                <button
+                  type="button"
+                  onClick={onGuardarPrecio}
+                  disabled={precioBusy != null}
+                  title="Guardar precio"
+                  aria-label="Guardar precio"
+                  className="p-1 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {precioBusy === 'save' ? (
+                    <Loader2 className="size-4 animate-spin" strokeWidth={1.75} />
+                  ) : (
+                    <Check className="size-4" strokeWidth={1.75} />
+                  )}
+                </button>
+              </span>
+            )}
+          </td>
+          <td className="px-4 py-2 text-right text-sm tabular-nums font-medium">
+            {fmtPesos(reporte.precioSojaQq)}
+          </td>
         </tr>
       </tfoot>
     </table>
