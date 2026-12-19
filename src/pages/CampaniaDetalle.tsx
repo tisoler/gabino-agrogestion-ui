@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft, Plus, Trash2, AlertCircle, Loader2, Save, Check, X, ArrowUpRight,
   Sprout, MapPin, Package, Pickaxe, DollarSign, FileDown, FolderPlus,
-  ClipboardCheck, RefreshCw,
+  ClipboardCheck, RefreshCw, FileSpreadsheet,
 } from 'lucide-react'
 import api, { esErrorDeAcceso } from '../lib/api'
 import { useAuth } from '../contexts/auth-context'
@@ -12,6 +12,7 @@ import { UNIDADES_PRECIO, colorCategoria, colorPrescripcion } from '../constante
 import NuevoInsumoModal from '../components/NuevoInsumoModal'
 import MonitoreoModal from '../components/MonitoreoModal'
 import MonitoreoDetalleModal from '../components/MonitoreoDetalleModal'
+import SegurosModal from '../components/SegurosModal'
 import SelectAutocomplete from '../components/SelectAutocomplete'
 import { useCotizacionDolar, fmtPrecioInsumo } from '../lib/moneda'
 import { fmtFecha } from '../lib/prescripciones'
@@ -106,6 +107,12 @@ type Cabecera = {
   fechaSiembra: string
   idAseguradora: number | null
   qqAsegurados: string
+  seguroTipo: string
+  seguroValor: string
+  prima: string
+  costoHa: string
+  kgHa: string
+  idImporteSeguro: string
   comercializacionPct: string
   cosechaXHa: string
 }
@@ -124,6 +131,12 @@ const emptyCabecera = (): Cabecera => ({
   fechaSiembra: '',
   idAseguradora: null,
   qqAsegurados: '',
+  seguroTipo: '',
+  seguroValor: '',
+  prima: '',
+  costoHa: '',
+  kgHa: '',
+  idImporteSeguro: '',
   comercializacionPct: '',
   cosechaXHa: '',
 })
@@ -131,6 +144,7 @@ const emptyCabecera = (): Cabecera => ({
 const numericFields: (keyof Cabecera)[] = [
   'supSembrada', 'supCosechada', 'prodNetaTotalQq', 'precioXQq',
   'alquilerQqHa', 'alquilerPrecioXQq', 'qqAsegurados',
+  'seguroValor', 'idImporteSeguro',
   'comercializacionPct', 'cosechaXHa',
 ]
 
@@ -144,6 +158,9 @@ function buildPatchPayload(next: Cabecera, saved: Cabecera): Record<string, unkn
     payload.fechaSiembra = next.fechaSiembra === '' ? null : next.fechaSiembra
   }
   if (next.idAseguradora !== saved.idAseguradora) payload.idAseguradora = next.idAseguradora
+  if (next.seguroTipo !== saved.seguroTipo) {
+    payload.seguroTipo = next.seguroTipo === '' ? null : next.seguroTipo
+  }
   for (const k of numericFields) {
     const v = next[k] as string
     const s = saved[k] as string
@@ -398,6 +415,9 @@ export default function CampaniaDetalle() {
   const [cabecera, setCabecera] = useState<Cabecera>(emptyCabecera)
   const [cabeceraSaved, setCabeceraSaved] = useState<Cabecera>(emptyCabecera)
   const [campaniaId, setCampaniaId] = useState<number | null>(isNew ? null : Number(params.id))
+  const [segurosOpen, setSegurosOpen] = useState(false)
+  const [seguroBusy, setSeguroBusy] = useState(false)
+  const [seguroError, setSeguroError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
 
@@ -551,6 +571,12 @@ export default function CampaniaDetalle() {
           : '',
       idAseguradora: campania.idAseguradora ?? null,
       qqAsegurados: campania.qqAsegurados != null ? String(campania.qqAsegurados) : '',
+      seguroTipo: campania.seguroTipo ?? '',
+      seguroValor: campania.seguroValor != null ? String(campania.seguroValor) : '',
+      prima: campania.seguroTipo === 'prima' && campania.seguroValor != null ? String(campania.seguroValor) : '',
+      costoHa: campania.seguroTipo === 'costo_ha' && campania.seguroValor != null ? String(campania.seguroValor) : '',
+      kgHa: campania.seguroTipo === 'kg_ha' && campania.seguroValor != null ? String(campania.seguroValor) : '',
+      idImporteSeguro: campania.idImporteSeguro != null ? String(campania.idImporteSeguro) : '',
       comercializacionPct: campania.comercializacionPct != null ? String(campania.comercializacionPct) : '',
       cosechaXHa: campania.cosechaXHa != null ? String(campania.cosechaXHa) : '',
     }
@@ -808,6 +834,104 @@ export default function CampaniaDetalle() {
     bumpDirty()
   }
 
+  // Seguro: un solo tipo a la vez. Al cargar un input se escribe su tipo y se
+  // limpian los otros dos (deshabilitados mientras haya uno cargado).
+  const setSeguroInput = (tipo: 'prima' | 'costo_ha' | 'kg_ha', valor: string) => {
+    setCabecera((c) => ({
+      ...c,
+      seguroTipo: valor.trim() === '' ? '' : tipo,
+      seguroValor: valor,
+      prima: tipo === 'prima' ? valor : '',
+      costoHa: tipo === 'costo_ha' ? valor : '',
+      kgHa: tipo === 'kg_ha' ? valor : '',
+    }))
+    bumpDirty()
+  }
+
+  const cargarSeguroGuardado = (seguro: Campania) => {
+    if (!seguro) return
+    const tipo = seguro.seguroTipo ?? ''
+    const valor = seguro.seguroValor != null ? String(seguro.seguroValor) : ''
+    setCabecera((c) => ({
+      ...c,
+      idAseguradora: seguro.idAseguradora ?? null,
+      qqAsegurados: seguro.qqAsegurados != null ? String(seguro.qqAsegurados) : '',
+      seguroTipo: tipo,
+      seguroValor: valor,
+      prima: tipo === 'prima' ? valor : '',
+      costoHa: tipo === 'costo_ha' ? valor : '',
+      kgHa: tipo === 'kg_ha' ? valor : '',
+      idImporteSeguro: seguro.idImporteSeguro != null ? String(seguro.idImporteSeguro) : '',
+    }))
+    setCabeceraSaved((c) => ({
+      ...c,
+      idAseguradora: seguro.idAseguradora ?? null,
+      qqAsegurados: seguro.qqAsegurados != null ? String(seguro.qqAsegurados) : '',
+      seguroTipo: tipo,
+      seguroValor: valor,
+      prima: tipo === 'prima' ? valor : '',
+      costoHa: tipo === 'costo_ha' ? valor : '',
+      kgHa: tipo === 'kg_ha' ? valor : '',
+      idImporteSeguro: seguro.idImporteSeguro != null ? String(seguro.idImporteSeguro) : '',
+    }))
+  }
+
+  const handleGuardarSeguro = async () => {
+    if (!campaniaId || seguroBusy) return
+    setSeguroBusy(true)
+    setSeguroError(null)
+    try {
+      const tipo = cabecera.seguroTipo === '' ? null : cabecera.seguroTipo
+      const valor = cabecera.seguroValor.trim() === '' ? null : Number(cabecera.seguroValor)
+      const qq = cabecera.qqAsegurados.trim() === '' ? null : Number(cabecera.qqAsegurados)
+      const payload: Record<string, unknown> = {
+        tipo,
+        valor,
+        idAseguradora: cabecera.idAseguradora,
+        qqAsegurados: qq,
+      }
+      const { data } = await api.post(`/campanias/${campaniaId}/seguro/guardar`, payload)
+      if (data?.campania) {
+        cargarSeguroGuardado(data.campania)
+      }
+      if (Array.isArray(data?.costos)) {
+        setCostos(data.costos as CampaniaCostoDetalle[])
+        setCostosSaved(data.costos as CampaniaCostoDetalle[])
+      }
+      bumpDirty()
+    } catch (e) {
+      const err = e as { response?: { data?: { message?: string | string[] } } }
+      const msg = err?.response?.data?.message
+      setSeguroError(Array.isArray(msg) ? msg.join(', ') : typeof msg === 'string' ? msg : 'No se pudo guardar el seguro.')
+    } finally {
+      setSeguroBusy(false)
+    }
+  }
+
+  const handleLimpiarSeguro = async () => {
+    if (!campaniaId || seguroBusy) return
+    if (!window.confirm('¿Limpiar el seguro? Esto borra la fila de costos generada.')) return
+    setSeguroBusy(true)
+    setSeguroError(null)
+    try {
+      const { data } = await api.delete(`/campanias/${campaniaId}/seguro`)
+      if (data?.campania) {
+        cargarSeguroGuardado(data.campania)
+      }
+      if (Array.isArray(data?.costos)) {
+        setCostos(data.costos as CampaniaCostoDetalle[])
+        setCostosSaved(data.costos as CampaniaCostoDetalle[])
+      }
+      bumpDirty()
+    } catch (e) {
+      const err = e as { response?: { data?: { message?: string | string[] } } }
+      const msg = err?.response?.data?.message
+      setSeguroError(Array.isArray(msg) ? msg.join(', ') : typeof msg === 'string' ? msg : 'No se pudo limpiar el seguro.')
+    } finally {
+      setSeguroBusy(false)
+    }
+  }
+
   // -------------------------------------------------------------------------
   // Acciones sobre detalles: sin API, sólo estado local. El guardado se
   // hace en batch desde save().
@@ -933,6 +1057,10 @@ export default function CampaniaDetalle() {
     if (cabecera.idVariedad !== cabeceraSaved.idVariedad) return true
     if (cabecera.fechaSiembra !== cabeceraSaved.fechaSiembra) return true
     if (cabecera.idAseguradora !== cabeceraSaved.idAseguradora) return true
+    if (cabecera.seguroTipo !== cabeceraSaved.seguroTipo) return true
+    if (cabecera.prima !== cabeceraSaved.prima) return true
+    if (cabecera.costoHa !== cabeceraSaved.costoHa) return true
+    if (cabecera.kgHa !== cabeceraSaved.kgHa) return true
     return false
   }, [cabecera, cabeceraSaved])
 
@@ -1574,9 +1702,20 @@ export default function CampaniaDetalle() {
           />
 
           <section className="bg-card border border-border rounded-lg p-5 space-y-3">
-            <h2 className="text-sm font-semibold text-foreground uppercase tracking-wider">
-              Seguros
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-foreground uppercase tracking-wider">
+                Seguros
+              </h2>
+              <button
+                type="button"
+                onClick={() => setSegurosOpen(true)}
+                disabled={campaniaId == null}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-primary text-primary-foreground rounded-md text-xs font-medium shadow-sm hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+              >
+                <FileSpreadsheet className="size-3.5" strokeWidth={2} />
+                Generar datos para seguros
+              </button>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Field label="Empresa de seguros">
                 <SelectAutocomplete
@@ -1588,6 +1727,75 @@ export default function CampaniaDetalle() {
                 />
               </Field>
               <NumField label="QQ asegurados" field="qqAsegurados" cabecera={cabecera} setCab={setCab} />
+            </div>
+            <div className="rounded-md border border-border bg-muted/20 p-3 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <Field label="Prima %">
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    value={cabecera.prima}
+                    disabled={cabecera.seguroTipo !== '' && cabecera.seguroTipo !== 'prima'}
+                    onChange={(e) => setSeguroInput('prima', e.target.value)}
+                    placeholder="0"
+                    className={inputCls + ' text-right tabular-nums disabled:opacity-50'}
+                  />
+                </Field>
+                <Field label="Costo / ha">
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    value={cabecera.costoHa}
+                    disabled={cabecera.seguroTipo !== '' && cabecera.seguroTipo !== 'costo_ha'}
+                    onChange={(e) => setSeguroInput('costo_ha', e.target.value)}
+                    placeholder="0"
+                    className={inputCls + ' text-right tabular-nums disabled:opacity-50'}
+                  />
+                </Field>
+                <Field label="Kg / ha">
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    value={cabecera.kgHa}
+                    disabled={cabecera.seguroTipo !== '' && cabecera.seguroTipo !== 'kg_ha'}
+                    onChange={(e) => setSeguroInput('kg_ha', e.target.value)}
+                    placeholder="0"
+                    className={inputCls + ' text-right tabular-nums disabled:opacity-50'}
+                  />
+                </Field>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleGuardarSeguro}
+                  disabled={seguroBusy}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-primary text-primary-foreground rounded-md text-xs font-medium shadow-sm hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {seguroBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" strokeWidth={2} />}
+                  Guardar
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLimpiarSeguro}
+                  disabled={seguroBusy}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-border bg-card rounded-md text-xs font-medium text-foreground hover:bg-accent transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <Trash2 className="size-3.5" strokeWidth={1.75} />
+                  Limpiar
+                </button>
+                <span className="text-[11px] text-muted-foreground">
+                  Al guardar se genera/actualiza la fila de Costos varios «Seguro» (global).
+                </span>
+              </div>
+              {seguroError && (
+                <p className="text-xs text-destructive inline-flex items-center gap-1.5 bg-destructive-soft border border-destructive/20 rounded-md px-3 py-2">
+                  <AlertCircle className="size-3.5 shrink-0" strokeWidth={1.75} />
+                  {seguroError}
+                </p>
+              )}
             </div>
           </section>
 
@@ -1740,6 +1948,20 @@ export default function CampaniaDetalle() {
             mutateMonitoreos()
           }}
           onClose={() => setShowMonitoreoModal(false)}
+        />
+      )}
+
+      {/* Modal: datos para seguros (esta producción) */}
+      {segurosOpen && campaniaId !== null && (
+        <SegurosModal
+          ids={[campaniaId]}
+          onClose={() => setSegurosOpen(false)}
+          onSaved={() => {
+            void (async () => {
+              const fresh = await mutateCampania()
+              if (fresh) cargarSeguroGuardado(fresh)
+            })()
+          }}
         />
       )}
 

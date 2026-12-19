@@ -109,6 +109,12 @@ export interface Campania {
   idAseguradora: number | null
   aseguradora?: { id: number; nombre: string } | null
   qqAsegurados: number | null
+  /** Tipo de cálculo del seguro: prima | costo_ha | kg_ha. */
+  seguroTipo: string | null
+  /** Valor ingresado del seguro según `seguroTipo`. */
+  seguroValor: number | null
+  /** Id de la fila de costos generada por el seguro. */
+  idImporteSeguro: number | null
   comercializacionPct: number | null
   cosechaXHa: number | null
   lote?: Lote
