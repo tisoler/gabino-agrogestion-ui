@@ -12,6 +12,7 @@ import Login from './pages/Login'
 import Insumos from './pages/Insumos'
 import Labores from './pages/Labores'
 import Costos from './pages/Costos'
+import Seguros from './pages/Seguros'
 import Cultivos from './pages/Cultivos'
 import Lotes from './pages/Lotes'
 import LoteDetalle from './pages/LoteDetalle'
@@ -197,6 +198,7 @@ function App() {
               <Route path="/labores" element={<Labores />} />
               <Route path="/insumos" element={<Insumos />} />
               <Route path="/costos" element={<Costos />} />
+              <Route path="/seguros" element={<Seguros />} />
               <Route path="/cultivos" element={<Cultivos />} />
               <Route path="/lotes" element={<Lotes />} />
               <Route path="/lotes/nuevo" element={<LoteDetalle />} />

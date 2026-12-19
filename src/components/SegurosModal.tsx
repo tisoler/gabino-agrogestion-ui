@@ -77,8 +77,9 @@ export default function SegurosModal({ ids, onClose, onSaved }: SegurosModalProp
     fetcher,
     { revalidateOnFocus: false },
   )
+  const empresaCtx = filas?.[0]?.lote?.idEmpresa
   const { data: aseguradoras = [] } = useSWR<Aseguradora[]>(
-    '/aseguradoras?soloActivas=true',
+    `/aseguradoras/opciones?soloActivas=true${empresaCtx ? `&currentEmpresaId=${empresaCtx}` : ''}`,
     fetcher,
     { revalidateOnFocus: false },
   )

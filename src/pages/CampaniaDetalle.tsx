@@ -481,7 +481,7 @@ export default function CampaniaDetalle() {
     { revalidateOnFocus: false }
   )
   const { data: aseguradoras = [] } = useSWR<Aseguradora[]>(
-    canRead ? '/aseguradoras?soloActivas=true' : null,
+    canRead ? '/aseguradoras/opciones?soloActivas=true' : null,
     fetcher,
     { revalidateOnFocus: false }
   )
@@ -1489,23 +1489,6 @@ export default function CampaniaDetalle() {
           </div>
           <NumField label="Comercialización (%)" field="comercializacionPct" cabecera={cabecera} setCab={setCab} max={100} />
           <NumField label="Cosecha ($/ha)" field="cosechaXHa" cabecera={cabecera} setCab={setCab} />
-          <div className="sm:col-span-2 lg:col-span-4 rounded-md border border-border bg-muted/20 p-3">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-2">
-              Seguros
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field label="Empresa de seguros">
-                <SelectAutocomplete
-                  value={cabecera.idAseguradora ?? ''}
-                  onChange={(v) => setCab('idAseguradora', v === '' ? null : Number(v))}
-                  options={aseguradoraOpciones}
-                  placeholder="Sin asignar"
-                  clearable
-                />
-              </Field>
-              <NumField label="QQ asegurados" field="qqAsegurados" cabecera={cabecera} setCab={setCab} />
-            </div>
-          </div>
         </div>
 
         {isNew && (
@@ -1589,6 +1572,24 @@ export default function CampaniaDetalle() {
             emptyHint={catalogInsumos.length === 0 ? 'No hay insumos disponibles para este productor. Creá uno primero desde la sección Insumos.' : undefined}
             footer={avisoSupSembrada}
           />
+
+          <section className="bg-card border border-border rounded-lg p-5 space-y-3">
+            <h2 className="text-sm font-semibold text-foreground uppercase tracking-wider">
+              Seguros
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field label="Empresa de seguros">
+                <SelectAutocomplete
+                  value={cabecera.idAseguradora ?? ''}
+                  onChange={(v) => setCab('idAseguradora', v === '' ? null : Number(v))}
+                  options={aseguradoraOpciones}
+                  placeholder="Sin asignar"
+                  clearable
+                />
+              </Field>
+              <NumField label="QQ asegurados" field="qqAsegurados" cabecera={cabecera} setCab={setCab} />
+            </div>
+          </section>
 
           <DetalleTable
             title="Costos varios"

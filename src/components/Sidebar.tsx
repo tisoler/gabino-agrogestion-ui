@@ -4,6 +4,7 @@ import {
   Pickaxe,
   Database,
   DollarSign,
+  ShieldCheck,
   Calendar,
   Users,
   MapPin,
@@ -73,6 +74,7 @@ const NAV_GROUPS: NavItem[][] = [
     { to: '/labores', label: 'Labores', icon: Pickaxe, permission: 'lectura:labor', ocultarParaProductor: true },
     { to: '/insumos', label: 'Insumos', icon: Database, permission: 'lectura:insumo', ocultarParaProductor: true },
     { to: '/costos', label: 'Costos', icon: DollarSign, permission: 'lectura:costo', ocultarParaProductor: true },
+    { to: '/seguros', label: 'Seguros', icon: ShieldCheck, permission: 'lectura:costo', ocultarParaProductor: true },
   ],
   [
     { to: '/mensajes-masivos', label: 'Mensajes', icon: MessagesSquare, permission: 'lectura:mensaje-masivo' },
