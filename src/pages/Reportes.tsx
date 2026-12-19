@@ -7,6 +7,8 @@ import {
 } from 'lucide-react'
 import api from '../lib/api'
 import { useAuth } from '../contexts/auth-context'
+import MultiselectFilter from '../components/MultiselectFilter'
+import { periodosCampania } from '../lib/campanias'
 import {
   TIPOS_REPORTE_LABEL,
   TIPO_REPORTE_TAG_COLORS,
@@ -15,17 +17,34 @@ import {
   type ReporteListItem,
 } from '../lib/reportes'
 
-const fetcher = (url: string) => api.get(url).then((r) => r.data)
-
 export default function Reportes() {
   const navigate = useNavigate()
-  const { permisos } = useAuth()
+  const { permisos, empresas } = useAuth()
   const canRead = permisos.includes('lectura:reporte')
   const canWrite = permisos.includes('escritura:reporte')
+  const [filterEmpresaIds, setFilterEmpresaIds] = useState<string[]>([])
+  const [filterCampanias, setFilterCampanias] = useState<string[]>(() => {
+    const actual = periodosCampania()[0]
+    return actual ? [actual] : []
+  })
+  // Sin selección = todos los tipos.
+  const [filterTipos, setFilterTipos] = useState<string[]>([])
+
+  const reportesFetcher = async () => {
+    const params: Record<string, unknown> = {}
+    if (filterEmpresaIds.length > 0) params.empresaIds = filterEmpresaIds.join(',')
+    if (filterCampanias.length > 0) params.campanias = filterCampanias.join(',')
+    if (filterTipos.length > 0) params.tipos = filterTipos.join(',')
+    const res = await api.get('/reportes', { params })
+    return res.data as ReporteListItem[]
+  }
 
   const { data: reportes = [], isLoading, mutate } = useSWR<ReporteListItem[]>(
-    canRead ? '/reportes' : null,
-    fetcher,
+    canRead
+      ? ['reportes', filterEmpresaIds.join(','), filterCampanias.join(','), filterTipos.join(',')]
+      : null,
+    reportesFetcher,
+    { revalidateOnFocus: false },
   )
   const [deletingId, setDeletingId] = useState<number | null>(null)
 
@@ -88,6 +107,50 @@ export default function Reportes() {
             </button>
           </div>
         )}
+      </div>
+
+      <div className="bg-card/60 border border-border rounded-lg p-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 max-w-3xl">
+          <div className="space-y-1">
+            <label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground px-0.5">
+              Productor
+            </label>
+            <MultiselectFilter
+              value={filterEmpresaIds}
+              opciones={empresas.map((e) => ({ value: String(e.id), label: e.nombre }))}
+              onChange={setFilterEmpresaIds}
+              placeholder="Todos los productores"
+              etiqueta="productor"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground px-0.5">
+              Campaña
+            </label>
+            <MultiselectFilter
+              value={filterCampanias}
+              opciones={periodosCampania().map((p) => ({ value: p, label: p }))}
+              onChange={setFilterCampanias}
+              placeholder="Todas las campañas"
+              etiqueta="campaña"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground px-0.5">
+              Tipo
+            </label>
+            <MultiselectFilter
+              value={filterTipos}
+              opciones={[
+                { value: 'resumen_campania', label: 'Resumen Campaña' },
+                { value: 'detalle_asesoramiento', label: 'Detalle asesoramiento' },
+              ]}
+              onChange={setFilterTipos}
+              placeholder="Todos los tipos"
+              etiqueta="tipo"
+            />
+          </div>
+        </div>
       </div>
 
       {isLoading ? (

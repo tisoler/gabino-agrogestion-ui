@@ -417,7 +417,14 @@ export default function ReporteDetalle() {
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                         <div className="space-y-1">
-                          <label className={labelCls}><Sprout className="size-3" strokeWidth={2} /> Producción</label>
+                          <label className={labelCls}>
+                            <Sprout className="size-3" strokeWidth={2} /> Producción
+                            {produccionesDeLote(f.idLote).length > 1 && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 bg-warning-soft text-warning-foreground border border-warning/30 rounded text-[10px] font-bold normal-case tracking-normal">
+                                ⚠ {produccionesDeLote(f.idLote).length} {tipoCosecha === 'fina' ? 'fina' : 'gruesa'}
+                              </span>
+                            )}
+                          </label>
                           <SelectAutocomplete
                             disabled={excluido}
                             value={f.idProduccion}

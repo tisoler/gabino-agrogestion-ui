@@ -356,7 +356,14 @@ export default function ReporteResumen() {
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <div className="space-y-1">
-                          <label className={labelCls}><Sprout className="size-3" strokeWidth={2} /> Producción fina (invierno)</label>
+                          <label className={labelCls}>
+                            <Sprout className="size-3" strokeWidth={2} /> Producción fina (invierno)
+                            {produccionesDeLote(f.idLote, 'fina').length > 1 && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 bg-warning-soft text-warning-foreground border border-warning/30 rounded text-[10px] font-bold normal-case tracking-normal">
+                                ⚠ {produccionesDeLote(f.idLote, 'fina').length} fina
+                              </span>
+                            )}
+                          </label>
                           <SelectAutocomplete
                             disabled={excluido}
                             value={f.idProduccionFina}
@@ -365,7 +372,14 @@ export default function ReporteResumen() {
                           />
                         </div>
                         <div className="space-y-1">
-                          <label className={labelCls}><Sprout className="size-3" strokeWidth={2} /> Producción gruesa (verano)</label>
+                          <label className={labelCls}>
+                            <Sprout className="size-3" strokeWidth={2} /> Producción gruesa (verano)
+                            {produccionesDeLote(f.idLote, 'gruesa').length > 1 && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 bg-warning-soft text-warning-foreground border border-warning/30 rounded text-[10px] font-bold normal-case tracking-normal">
+                                ⚠ {produccionesDeLote(f.idLote, 'gruesa').length} gruesa
+                              </span>
+                            )}
+                          </label>
                           <SelectAutocomplete
                             disabled={excluido}
                             value={f.idProduccionGruesa}
