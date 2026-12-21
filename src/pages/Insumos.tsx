@@ -6,7 +6,7 @@ import {
 } from 'lucide-react'
 import api, { fetcher } from '../lib/api'
 import { useAuth } from '../contexts/auth-context'
-import { UNIDADES_PRECIO, colorCategoria } from '../constantes'
+import { UNIDADES_PRECIO, colorCategoria, tieneRolAsesor } from '../constantes'
 import { useCotizacionDolar, fmtPrecioInsumo, type Moneda } from '../lib/moneda'
 import { setMonedaGlobal } from '../lib/monedaStore'
 import MonedaToggle from '../components/MonedaToggle'
@@ -267,7 +267,7 @@ export default function Insumos() {
   const asesoresOpciones = useMemo(
     () =>
       candidatos
-        .filter((c) => c.roles.includes('asesor'))
+        .filter((c) => tieneRolAsesor(c.roles))
         .map((c) => ({ value: c.uid, label: c.nombreUsuario }))
         .sort((a, b) => a.label.localeCompare(b.label, 'es')),
     [candidatos],

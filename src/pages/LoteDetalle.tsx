@@ -11,6 +11,7 @@ import { useVolver } from '../lib/navegacion'
 import MapaLote from '../components/MapaLote'
 import SelectAutocomplete from '../components/SelectAutocomplete'
 import AnalisisSueloSection from '../components/AnalisisSueloSection'
+import { tieneRolAsesor } from '../constantes'
 
 interface UsuarioBasico {
   uid: string
@@ -363,7 +364,7 @@ export default function LoteDetalle() {
                 value: u.uid,
                 label:
                   (u.nombreUsuario || u.email || u.uid) +
-                  (u.roles.includes('asesor') ? ' (asesor)' : '') +
+                  (tieneRolAsesor(u.roles) ? ' (asesor)' : '') +
                   (u.roles.includes('productor') ? ' (productor)' : ''),
               }))}
             />

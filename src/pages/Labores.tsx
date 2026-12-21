@@ -10,6 +10,7 @@ import { useCotizacionDolar, fmtPrecio, type Moneda } from '../lib/moneda'
 import { setMonedaGlobal } from '../lib/monedaStore'
 import MonedaToggle from '../components/MonedaToggle'
 import SelectAutocomplete from '../components/SelectAutocomplete'
+import { tieneRolAsesor } from '../constantes'
 
 interface Labor {
   id: number
@@ -192,7 +193,7 @@ export default function Labores() {
   const asesoresOpciones = useMemo(
     () =>
       candidatos
-        .filter((c) => c.roles.includes('asesor'))
+        .filter((c) => tieneRolAsesor(c.roles))
         .map((c) => ({ value: c.uid, label: c.nombreUsuario }))
         .sort((a, b) => a.label.localeCompare(b.label, 'es')),
     [candidatos],

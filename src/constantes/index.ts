@@ -1,14 +1,25 @@
 export const Roles = {
   SYS_ADMIN: 'sys-admin',
   ASESOR: 'asesor',
+  ASESOR_ADMIN: 'asesor-admin',
   PRODUCTOR: 'productor',
 } as const;
 
 export const ROLES_LABELS: Record<string, string> = {
   [Roles.SYS_ADMIN]: 'Admin',
   [Roles.ASESOR]: 'Asesor',
+  [Roles.ASESOR_ADMIN]: 'Asesor Admin',
   [Roles.PRODUCTOR]: 'Productor',
 };
+
+/**
+ * Rol asesor a efectos de validaciones: incluye `asesor-admin`, que se
+ * comporta como asesor en todo excepto en Variedades (donde actúa como
+ * sys-admin: puede crear/editar variedades globales).
+ */
+export function tieneRolAsesor(roles: readonly string[] | null | undefined): boolean {
+  return !!roles?.includes(Roles.ASESOR) || !!roles?.includes(Roles.ASESOR_ADMIN)
+}
 
 export function getRoleLabel(roles: string[] | undefined): string {
   if (!roles || roles.length === 0) return ''

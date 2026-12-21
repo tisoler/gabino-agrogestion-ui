@@ -8,7 +8,7 @@ import {
 } from 'firebase/auth'
 import { auth } from '../lib/firebase'
 import api, { fetcher } from '../lib/api'
-import { Roles } from '../constantes'
+import { Roles, tieneRolAsesor } from '../constantes'
 import { AuthContext, type User } from './auth-context'
 
 const STORAGE_KEY = 'currentEmpresaId'
@@ -31,7 +31,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const isSysAdmin = user?.roles?.includes(Roles.SYS_ADMIN) || false
-  const isAsesor = user?.roles?.includes(Roles.ASESOR) || false
+  const isAsesor = tieneRolAsesor(user?.roles)
+  const isAsesorAdmin = user?.roles?.includes(Roles.ASESOR_ADMIN) || false
   const isProductor = user?.roles?.includes(Roles.PRODUCTOR) || false
   const isAdmin = isSysAdmin
 
@@ -197,6 +198,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         currentEmpresa,
         isSysAdmin,
         isAsesor,
+        isAsesorAdmin,
         isProductor,
         empresas: listadoEmpresas || [],
         isLoadingEmpresas,

@@ -24,6 +24,8 @@ export interface AuthContextType {
   currentEmpresa: string | null
   isSysAdmin: boolean
   isAsesor: boolean
+  /** Sólo en Variedades actúa como sys-admin; en el resto es asesor. */
+  isAsesorAdmin: boolean
   isProductor: boolean
   empresas: Empresa[]
   isLoadingEmpresas: boolean

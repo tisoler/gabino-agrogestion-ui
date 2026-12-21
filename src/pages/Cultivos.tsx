@@ -8,6 +8,7 @@ import {
 import api, { fetcher } from '../lib/api'
 import { useAuth } from '../contexts/auth-context'
 import SelectAutocomplete from '../components/SelectAutocomplete'
+import { tieneRolAsesor } from '../constantes'
 
 interface Variedad {
   id: number
@@ -63,8 +64,9 @@ export default function Cultivos() {
   const [updatingIds, setUpdatingIds] = useState<Set<number>>(new Set())
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  const [variedadError, setVariedadError] = useState<string | null>(null)
 
-  const { permisos, isSysAdmin, isAsesor, isProductor, empresas, currentEmpresaId, user } = useAuth()
+  const { permisos, isSysAdmin, isAsesor, isAsesorAdmin, isProductor, empresas, currentEmpresaId, user } = useAuth()
   const isAdmin = isSysAdmin
   const userEmpresas = (user?.idEmpresas || [])
     .map(Number)
@@ -188,6 +190,7 @@ export default function Cultivos() {
   }
 
   const handleOpenVarietyModal = (cultivo: Cultivo, variedad: Variedad | null = null) => {
+    setVariedadError(null)
     if (variedad) {
       setEditingVariedad(variedad)
       setVariedadFormData({ nombre: variedad.nombre, idCultivo: cultivo.id })
@@ -210,6 +213,8 @@ export default function Cultivos() {
       mutate()
     } catch (err) {
       console.error('Error al guardar variedad', err)
+      const e = err as { response?: { data?: { message?: string } }; message?: string }
+      setVariedadError(e?.response?.data?.message || e?.message || 'No se pudo guardar la variedad')
     }
   }
 
@@ -222,6 +227,7 @@ export default function Cultivos() {
     })
   }
 
+  // Edición del CULTIVO (asesor-admin NO es admin acá: es asesor).
   const isEditable = (item: { idEmpresa: number | null; uidPropietario: string | null }) => {
     if (!canWrite) return false
     if (isAdmin) return true
@@ -229,22 +235,58 @@ export default function Cultivos() {
     return item.idEmpresa !== null
   }
 
-  // Asesores para alcance "De asesor" y badges (sólo sys-admin).
+  // En VARIEDADES, asesor-admin actúa como sys-admin.
+  const adminVariedad = isSysAdmin || isAsesorAdmin
+  const canAgregarVariedad = (cultivo: Cultivo) => {
+    if (!canWrite) return false
+    if (adminVariedad) return true
+    if (cultivo.uidPropietario != null) return cultivo.uidPropietario === user?.id
+    if (cultivo.idEmpresa != null) return userEmpresas.includes(cultivo.idEmpresa)
+    // Cultivo global: el asesor agrega variedades propias (todos sus productores).
+    return isAsesor
+  }
+  const canEditarVariedad = (variedad: Variedad) => {
+    if (!canWrite) return false
+    if (adminVariedad) return true
+    if (variedad.uidPropietario != null) return variedad.uidPropietario === user?.id
+    if (variedad.idEmpresa != null) return userEmpresas.includes(variedad.idEmpresa)
+    return false // global: sólo sys-admin / asesor-admin
+  }
+
+  // Asesores para alcance "De asesor" y badges (sys-admin; asesor-admin para variedades).
   const { data: candidatos = [] } = useSWR<{ uid: string; nombreUsuario: string; roles: string[] }[]>(
-    isSysAdmin ? '/usuarios/candidatos' : null,
+    adminVariedad ? '/usuarios/candidatos' : null,
     fetcher,
     { revalidateOnFocus: false },
   )
   const asesoresOpciones = useMemo(
     () =>
       candidatos
-        .filter((c) => c.roles.includes('asesor'))
+        .filter((c) => tieneRolAsesor(c.roles))
         .map((c) => ({ value: c.uid, label: c.nombreUsuario }))
         .sort((a, b) => a.label.localeCompare(b.label, 'es')),
     [candidatos],
   )
   const nombreAsesor = (uid: string | null): string =>
     asesoresOpciones.find((o) => o.value === uid)?.label || 'De asesor'
+
+  // Badge de alcance de la variedad: las globales siempre muestran "Global"
+  // (para distinguirlas de las de asesor sobre el mismo cultivo global);
+  // el resto sólo cuando el alcance difiere del cultivo — si no, no se muestra.
+  const variedadScopeLabel = (cultivo: Cultivo, v: Variedad): string | null => {
+    const esGlobal = v.uidPropietario == null && v.idEmpresa == null
+    if (esGlobal) return 'Global'
+    if (v.uidPropietario != null && v.uidPropietario === cultivo.uidPropietario) return null
+    if (v.uidPropietario == null && v.idEmpresa === cultivo.idEmpresa) return null
+    if (v.uidPropietario != null) {
+      return v.uidPropietario === user?.id
+        ? 'Mis productores'
+        : adminVariedad
+          ? nombreAsesor(v.uidPropietario)
+          : 'De asesor'
+    }
+    return empresas.find((e) => e.id === v.idEmpresa)?.nombre || 'De productor'
+  }
 
   if (!canRead) {
     return (
@@ -356,7 +398,10 @@ export default function Cultivos() {
             {filteredCultivos?.map((cultivo) => (
               <div
                 key={cultivo.id}
-                className={`bg-card border border-border rounded-lg p-4 space-y-3 ${!cultivo.activo ? 'bg-muted/20 opacity-60' : ''
+                onClick={() => {
+                  if (cultivo.variedades.length > 0) toggleExpand(cultivo.id)
+                }}
+                className={`bg-card border border-border rounded-lg p-4 space-y-3 ${cultivo.variedades.length > 0 ? 'cursor-pointer' : ''} ${!cultivo.activo ? 'bg-muted/20 opacity-60' : ''
                   }`}
               >
                 <div className="flex justify-between items-start gap-3">
@@ -444,13 +489,18 @@ export default function Cultivos() {
                           <div className="flex items-center gap-2 min-w-0">
                             <Layers className="size-3.5 text-muted-foreground shrink-0" strokeWidth={1.75} />
                             <span className="text-sm font-medium text-foreground truncate">{v.nombre}</span>
+                            {variedadScopeLabel(cultivo, v) && (
+                              <span className={`px-1.5 py-0.5 ${variedadScopeLabel(cultivo, v) === 'Global' ? 'bg-info-soft text-info' : 'bg-primary-soft text-primary'} text-[9px] font-semibold uppercase tracking-wider rounded shrink-0`}>
+                                {variedadScopeLabel(cultivo, v)}
+                              </span>
+                            )}
                             {!v.activo && (
                               <span className="px-1.5 py-0.5 bg-destructive-soft text-destructive text-[9px] font-semibold uppercase tracking-wider rounded">
                                 Inactivo
                               </span>
                             )}
                           </div>
-                          {isEditable(cultivo) && (
+                          {canEditarVariedad(v) && (
                             <div className="flex items-center gap-0.5 shrink-0">
                               <button
                                 onClick={(e) => { e.stopPropagation(); handleOpenVarietyModal(cultivo, v) }}
@@ -484,41 +534,47 @@ export default function Cultivos() {
                 )}
 
                 <div className="pt-2 border-t border-border flex justify-between items-center">
-                  {isEditable(cultivo) ? (
+                  {(isEditable(cultivo) || canAgregarVariedad(cultivo)) ? (
                     <div className="flex items-center gap-1">
-                      <button
-                        onClick={(e) => { e.stopPropagation(); handleOpenVarietyModal(cultivo) }}
-                        className="p-1.5 rounded-md text-primary hover:bg-primary-soft transition-colors cursor-pointer"
-                        title="Agregar variedad"
-                        aria-label="Agregar variedad"
-                      >
-                        <Plus className="size-3.5" strokeWidth={1.75} />
-                      </button>
-                      <button
-                        onClick={(e) => { e.stopPropagation(); handleOpenModal(cultivo) }}
-                        className="p-1.5 rounded-md text-primary hover:bg-primary-soft transition-colors cursor-pointer"
-                        title="Editar"
-                        aria-label="Editar"
-                      >
-                        <Pencil className="size-3.5" strokeWidth={1.75} />
-                      </button>
-                      <button
-                        onClick={(e) => { e.stopPropagation(); handleToggleActivo(cultivo, 'cultivo') }}
-                        className={`p-1.5 rounded-md cursor-pointer transition-colors ${cultivo.activo
-                          ? 'text-success hover:bg-success-soft'
-                          : 'text-muted-foreground hover:bg-muted'
-                          }`}
-                        title={cultivo.activo ? 'Desactivar' : 'Activar'}
-                        aria-label={cultivo.activo ? 'Desactivar' : 'Activar'}
-                      >
-                        {updatingIds.has(cultivo.id) ? (
-                          <Loader2 className="size-4 animate-spin" />
-                        ) : cultivo.activo ? (
-                          <ToggleRight className="size-4" strokeWidth={1.75} />
-                        ) : (
-                          <ToggleLeft className="size-4" strokeWidth={1.75} />
-                        )}
-                      </button>
+                      {canAgregarVariedad(cultivo) && (
+                        <button
+                          onClick={(e) => { e.stopPropagation(); handleOpenVarietyModal(cultivo) }}
+                          className="p-1.5 rounded-md text-primary hover:bg-primary-soft transition-colors cursor-pointer"
+                          title="Agregar variedad"
+                          aria-label="Agregar variedad"
+                        >
+                          <Plus className="size-3.5" strokeWidth={1.75} />
+                        </button>
+                      )}
+                      {isEditable(cultivo) && (
+                        <>
+                          <button
+                            onClick={(e) => { e.stopPropagation(); handleOpenModal(cultivo) }}
+                            className="p-1.5 rounded-md text-primary hover:bg-primary-soft transition-colors cursor-pointer"
+                            title="Editar"
+                            aria-label="Editar"
+                          >
+                            <Pencil className="size-3.5" strokeWidth={1.75} />
+                          </button>
+                          <button
+                            onClick={(e) => { e.stopPropagation(); handleToggleActivo(cultivo, 'cultivo') }}
+                            className={`p-1.5 rounded-md cursor-pointer transition-colors ${cultivo.activo
+                              ? 'text-success hover:bg-success-soft'
+                              : 'text-muted-foreground hover:bg-muted'
+                              }`}
+                            title={cultivo.activo ? 'Desactivar' : 'Activar'}
+                            aria-label={cultivo.activo ? 'Desactivar' : 'Activar'}
+                          >
+                            {updatingIds.has(cultivo.id) ? (
+                              <Loader2 className="size-4 animate-spin" />
+                            ) : cultivo.activo ? (
+                              <ToggleRight className="size-4" strokeWidth={1.75} />
+                            ) : (
+                              <ToggleLeft className="size-4" strokeWidth={1.75} />
+                            )}
+                          </button>
+                        </>
+                      )}
                     </div>
                   ) : (
                     <span className="p-1.5 rounded-md bg-muted text-muted-foreground inline-flex" title="Solo lectura">
@@ -561,12 +617,15 @@ export default function Cultivos() {
                 {filteredCultivos?.map((cultivo) => (
                   <Fragment key={cultivo.id}>
                     <tr
-                      className={`transition-colors ${cultivo.activo ? 'hover:bg-muted/40' : 'bg-muted/20 opacity-60'}`}
+                      onClick={() => {
+                        if (cultivo.variedades.length > 0) toggleExpand(cultivo.id)
+                      }}
+                      className={`transition-colors ${cultivo.variedades.length > 0 ? 'cursor-pointer' : ''} ${cultivo.activo ? 'hover:bg-muted/40' : 'bg-muted/20 opacity-60'}`}
                     >
                       <td className="px-3 py-3 text-center">
                         {cultivo.variedades.length > 0 && (
                           <button
-                            onClick={() => toggleExpand(cultivo.id)}
+                            onClick={(e) => { e.stopPropagation(); toggleExpand(cultivo.id) }}
                             className="p-1 rounded text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
                             aria-label={expandedCrops.has(cultivo.id) ? 'Contraer' : 'Expandir'}
                           >
@@ -631,41 +690,47 @@ export default function Cultivos() {
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="inline-flex justify-end gap-1">
-                          {isEditable(cultivo) ? (
+                          {(isEditable(cultivo) || canAgregarVariedad(cultivo)) ? (
                             <>
-                              <button
-                                onClick={() => handleOpenVarietyModal(cultivo)}
-                                className="p-1.5 rounded-md text-primary hover:bg-primary-soft transition-colors cursor-pointer"
-                                title="Agregar variedad"
-                                aria-label="Agregar variedad"
-                              >
-                                <Plus className="size-3.5" strokeWidth={1.75} />
-                              </button>
-                              <button
-                                onClick={() => handleOpenModal(cultivo)}
-                                className="p-1.5 rounded-md text-primary hover:bg-primary-soft transition-colors cursor-pointer"
-                                title="Editar"
-                                aria-label="Editar"
-                              >
-                                <Pencil className="size-3.5" strokeWidth={1.75} />
-                              </button>
-                              <button
-                                onClick={() => handleToggleActivo(cultivo, 'cultivo')}
-                                className={`p-1.5 rounded-md cursor-pointer transition-colors ${cultivo.activo
-                                  ? 'text-success hover:bg-success-soft'
-                                  : 'text-muted-foreground hover:bg-muted'
-                                  }`}
-                                title={cultivo.activo ? 'Desactivar' : 'Activar'}
-                                aria-label={cultivo.activo ? 'Desactivar' : 'Activar'}
-                              >
-                                {updatingIds.has(cultivo.id) ? (
-                                  <Loader2 className="size-4 animate-spin" />
-                                ) : cultivo.activo ? (
-                                  <ToggleRight className="size-4" strokeWidth={1.75} />
-                                ) : (
-                                  <ToggleLeft className="size-4" strokeWidth={1.75} />
-                                )}
-                              </button>
+                              {canAgregarVariedad(cultivo) && (
+                                <button
+                                  onClick={(e) => { e.stopPropagation(); handleOpenVarietyModal(cultivo) }}
+                                  className="p-1.5 rounded-md text-primary hover:bg-primary-soft transition-colors cursor-pointer"
+                                  title="Agregar variedad"
+                                  aria-label="Agregar variedad"
+                                >
+                                  <Plus className="size-3.5" strokeWidth={1.75} />
+                                </button>
+                              )}
+                              {isEditable(cultivo) && (
+                                <>
+                                  <button
+                                    onClick={(e) => { e.stopPropagation(); handleOpenModal(cultivo) }}
+                                    className="p-1.5 rounded-md text-primary hover:bg-primary-soft transition-colors cursor-pointer"
+                                    title="Editar"
+                                    aria-label="Editar"
+                                  >
+                                    <Pencil className="size-3.5" strokeWidth={1.75} />
+                                  </button>
+                                  <button
+                                    onClick={(e) => { e.stopPropagation(); handleToggleActivo(cultivo, 'cultivo') }}
+                                    className={`p-1.5 rounded-md cursor-pointer transition-colors ${cultivo.activo
+                                      ? 'text-success hover:bg-success-soft'
+                                      : 'text-muted-foreground hover:bg-muted'
+                                      }`}
+                                    title={cultivo.activo ? 'Desactivar' : 'Activar'}
+                                    aria-label={cultivo.activo ? 'Desactivar' : 'Activar'}
+                                  >
+                                    {updatingIds.has(cultivo.id) ? (
+                                      <Loader2 className="size-4 animate-spin" />
+                                    ) : cultivo.activo ? (
+                                      <ToggleRight className="size-4" strokeWidth={1.75} />
+                                    ) : (
+                                      <ToggleLeft className="size-4" strokeWidth={1.75} />
+                                    )}
+                                  </button>
+                                </>
+                              )}
                             </>
                           ) : (
                             <span className="p-1.5 rounded-md bg-muted text-muted-foreground inline-flex" title="Solo lectura">
@@ -676,7 +741,7 @@ export default function Cultivos() {
                       </td>
                     </tr>
                     {expandedCrops.has(cultivo.id) && (
-                      <tr>
+                      <tr onClick={() => toggleExpand(cultivo.id)} className="cursor-pointer">
                         <td colSpan={7} className="px-6 py-4 bg-muted/30">
                           <div className="space-y-2 border-l-2 border-primary/30 pl-4 py-1">
                             <h4 className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -692,16 +757,21 @@ export default function Cultivos() {
                                   <div className="flex items-center gap-2 min-w-0">
                                     <Layers className="size-3.5 text-muted-foreground shrink-0" strokeWidth={1.75} />
                                     <span className="text-sm font-medium text-foreground truncate">{v.nombre}</span>
+                                    {variedadScopeLabel(cultivo, v) && (
+                                      <span className={`px-1.5 py-0.5 ${variedadScopeLabel(cultivo, v) === 'Global' ? 'bg-info-soft text-info' : 'bg-primary-soft text-primary'} text-[9px] font-semibold uppercase tracking-wider rounded shrink-0`}>
+                                        {variedadScopeLabel(cultivo, v)}
+                                      </span>
+                                    )}
                                     {!v.activo && (
                                       <span className="px-1.5 py-0.5 bg-destructive-soft text-destructive text-[9px] font-semibold uppercase tracking-wider rounded">
                                         Inactivo
                                       </span>
                                     )}
                                   </div>
-                                  {isEditable(cultivo) && (
+                                  {canEditarVariedad(v) && (
                                     <div className="flex items-center gap-0.5 shrink-0">
                                       <button
-                                        onClick={() => handleOpenVarietyModal(cultivo, v)}
+                                        onClick={(e) => { e.stopPropagation(); handleOpenVarietyModal(cultivo, v) }}
                                         className="p-1 rounded text-primary hover:bg-primary-soft transition-colors cursor-pointer"
                                         title="Editar"
                                         aria-label="Editar"
@@ -709,7 +779,7 @@ export default function Cultivos() {
                                         <Pencil className="size-3" strokeWidth={1.75} />
                                       </button>
                                       <button
-                                        onClick={() => handleToggleActivo(v, 'variedad')}
+                                        onClick={(e) => { e.stopPropagation(); handleToggleActivo(v, 'variedad') }}
                                         className={`p-1 rounded cursor-pointer transition-colors ${v.activo
                                           ? 'text-success hover:bg-success-soft'
                                           : 'text-muted-foreground hover:bg-muted'
@@ -947,6 +1017,12 @@ export default function Cultivos() {
                   className="w-full px-3 py-2 bg-background border border-border rounded-md text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:border-primary transition-colors"
                 />
               </div>
+              {variedadError && (
+                <p className="text-xs text-destructive inline-flex items-center gap-1.5 bg-destructive-soft border border-destructive/20 rounded-md px-3 py-2">
+                  <AlertCircle className="size-3.5 shrink-0" strokeWidth={1.75} />
+                  {variedadError}
+                </p>
+              )}
               <div className="flex gap-2 pt-3">
                 <button
                   type="button"

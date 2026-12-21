@@ -7,6 +7,7 @@ import {
 import api, { fetcher } from '../lib/api'
 import { useAuth } from '../contexts/auth-context'
 import SelectAutocomplete from '../components/SelectAutocomplete'
+import { tieneRolAsesor } from '../constantes'
 
 interface Aseguradora {
   id: number
@@ -171,7 +172,7 @@ export default function Seguros() {
   const asesoresOpciones = useMemo(
     () =>
       candidatos
-        .filter((c) => c.roles.includes('asesor'))
+        .filter((c) => tieneRolAsesor(c.roles))
         .map((c) => ({ value: c.uid, label: c.nombreUsuario }))
         .sort((a, b) => a.label.localeCompare(b.label, 'es')),
     [candidatos],

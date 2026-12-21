@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import api from '../lib/api'
 import { useAuth } from '../contexts/auth-context'
-import { Roles, getRoleLabel } from '../constantes'
+import { Roles, getRoleLabel, tieneRolAsesor } from '../constantes'
 
 interface UsuarioBasico {
   uid: string
@@ -43,7 +43,8 @@ function getInitials(name: string | null | undefined) {
 // El nombre ya viene capitalizado desde el BE (transformer de Empresa.nombre).
 
 function getRoleBadge(roles: string[]) {
-  if (roles.includes(Roles.ASESOR)) return { label: 'Asesor', cls: 'bg-info-soft text-info' }
+  if (roles.includes(Roles.ASESOR_ADMIN)) return { label: 'Asesor Admin', cls: 'bg-info-soft text-info' }
+  if (tieneRolAsesor(roles)) return { label: 'Asesor', cls: 'bg-info-soft text-info' }
   if (roles.includes(Roles.PRODUCTOR)) return { label: 'Productor', cls: 'bg-primary-soft text-primary' }
   return { label: getRoleLabel(roles) || '—', cls: 'bg-muted text-muted-foreground' }
 }
@@ -148,7 +149,7 @@ export default function Productores() {
 
   const totalAsesores = useMemo(
     () => (data || []).reduce(
-      (acc, e) => acc + e.usuarios.filter((u) => u.roles.includes(Roles.ASESOR)).length,
+      (acc, e) => acc + e.usuarios.filter((u) => tieneRolAsesor(u.roles)).length,
       0,
     ),
     [data],
@@ -473,7 +474,7 @@ export default function Productores() {
         <div className="space-y-3">
           {filtered.map((empresa) => {
             const isOpen = expanded.has(empresa.id)
-            const asesores = empresa.usuarios.filter((u) => u.roles.includes(Roles.ASESOR))
+            const asesores = empresa.usuarios.filter((u) => tieneRolAsesor(u.roles))
             const productores = empresa.usuarios.filter((u) => u.roles.includes(Roles.PRODUCTOR))
             const totalAsesoresEmpresa = asesores.length
             return (
