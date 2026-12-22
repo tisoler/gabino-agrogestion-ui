@@ -2,10 +2,12 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export type RoleKey = 'admin' | 'asesor' | 'productor'
+// Sin rol admin a propósito: en CI sólo van credenciales de cuentas de
+// prueba sin privilegios. El comportamiento de sys-admin se testea aparte
+// (mocks/manual), nunca con una cuenta real en los secrets.
+export type RoleKey = 'asesor' | 'productor'
 
 export const ROLE_ENV: Record<RoleKey, { emailVar: string; passwordVar: string }> = {
-  admin: { emailVar: 'E2E_ADMIN_EMAIL', passwordVar: 'E2E_ADMIN_PASSWORD' },
   asesor: { emailVar: 'E2E_ASESOR_EMAIL', passwordVar: 'E2E_ASESOR_PASSWORD' },
   productor: { emailVar: 'E2E_PRODUCTOR_EMAIL', passwordVar: 'E2E_PRODUCTOR_PASSWORD' },
 }
@@ -15,12 +17,17 @@ const ROOT = path.resolve(HERE, '../..')
 const PREFIX_FILE = path.join(HERE, '../.auth/run-prefix.txt')
 
 /**
- * Carga simple de .env.local (sin dependencias): primero e2e/.env.local y
- * después .env.local de la raíz del UI. No pisa lo ya presente en el
+ * Carga simple de env local (sin dependencias), en orden de prioridad:
+ * e2e/.env.local, .env.local de la raíz y .env de la raíz (el que usa Vite
+ * en dev; también está gitignoreado acá). No pisa lo ya presente en el
  * entorno (en CI mandan los secrets/vars de GitHub).
  */
 export function loadLocalEnv(): void {
-  for (const file of [path.join(HERE, '../.env.local'), path.join(ROOT, '.env.local')]) {
+  for (const file of [
+    path.join(HERE, '../.env.local'),
+    path.join(ROOT, '.env.local'),
+    path.join(ROOT, '.env'),
+  ]) {
     if (!fs.existsSync(file)) continue
     for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
       const m = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/)
@@ -38,11 +45,13 @@ export function loadLocalEnv(): void {
   }
 }
 
-export function requireAccounts(): Record<RoleKey, { email: string; password: string }> {
+export function requireAccounts(
+  roles: RoleKey[] = Object.keys(ROLE_ENV) as RoleKey[],
+): Record<RoleKey, { email: string; password: string }> {
   loadLocalEnv()
   const missing: string[] = []
   const out = {} as Record<RoleKey, { email: string; password: string }>
-  for (const role of Object.keys(ROLE_ENV) as RoleKey[]) {
+  for (const role of roles) {
     const { emailVar, passwordVar } = ROLE_ENV[role]
     const email = process.env[emailVar]
     const password = process.env[passwordVar]

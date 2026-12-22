@@ -1,52 +1,41 @@
-import * as fs from 'node:fs'
-import * as path from 'node:path'
-import { chromium, type FullConfig } from '@playwright/test'
-import {
-  getRunPrefix,
-  requireAccounts,
-  ROLE_ENV,
-  storageStatePath,
-  type RoleKey,
-} from './support/env'
-import { cleanupByPrefix, ensureCategoriaE2E } from './support/api'
+import type { FullConfig } from '@playwright/test'
+import { getRunPrefix, requireAccounts, ROLE_ENV, type RoleKey } from './support/env'
+import { cleanupByPrefix } from './support/api'
+
+/** Proyectos pedidos por CLI (`--project=x`), para saber si hacen falta cuentas reales. */
+function requestedProjects(): string[] {
+  const out: string[] = []
+  const args = process.argv
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--project' && args[i + 1]) out.push(args[i + 1])
+    else if (args[i].startsWith('--project=')) out.push(args[i].slice('--project='.length))
+  }
+  return out
+}
 
 /**
- * Setup global: limpia por prefijo de la corrida, siembra la categoría de
- * insumos E2E y guarda el storageState de cada rol (login real por UI).
+ * Setup global: valida las cuentas de los roles a correr y limpia por
+ * prefijo de la corrida (con el token del asesor). El login por UI ahora
+ * lo hace la fixture `sessionPage` de cada test (ver support/session.ts):
+ * el storageState no captura la sesión de Firebase (IndexedDB).
+ * Sin admin: sólo asesor y productor. Los proyectos mock-* no necesitan
+ * nada de esto.
  */
-export default async function globalSetup(config: FullConfig): Promise<void> {
-  const accounts = requireAccounts()
+export default async function globalSetup(_config: FullConfig): Promise<void> {
   const prefix = getRunPrefix()
   console.log(`[e2e] corrida ${prefix}`)
 
-  await cleanupByPrefix(prefix)
-  const categoria = await ensureCategoriaE2E()
-  console.log(`[e2e] categoría E2E: ${categoria}`)
-  process.env.E2E_CATEGORIA_NOMBRE = categoria
+  const requested = requestedProjects()
+  const rolesNeeded = (Object.keys(ROLE_ENV) as RoleKey[]).filter(
+    (role) => requested.length === 0 || requested.includes(role),
+  )
+  if (rolesNeeded.length === 0) {
+    console.warn('[e2e] corrida sólo mock: sin cuentas reales que preparar')
+    return
+  }
+  requireAccounts(rolesNeeded)
 
-  const baseURL =
-    (config.projects[0]?.use?.baseURL as string | undefined) ??
-    process.env.E2E_BASE_URL ??
-    'http://127.0.0.1:5173'
-
-  const browser = await chromium.launch()
-  try {
-    for (const role of Object.keys(ROLE_ENV) as RoleKey[]) {
-      const { email, password } = accounts[role]
-      const context = await browser.newContext({ baseURL })
-      const page = await context.newPage()
-      await page.goto('/login')
-      await page.locator('#email').fill(email)
-      await page.locator('#password').fill(password)
-      await page.getByRole('button', { name: /iniciar sesión/i }).click()
-      await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 30_000 })
-      const statePath = storageStatePath(role)
-      fs.mkdirSync(path.dirname(statePath), { recursive: true })
-      await context.storageState({ path: statePath })
-      await context.close()
-      console.log(`[e2e] sesión ${role} guardada`)
-    }
-  } finally {
-    await browser.close()
+  if (rolesNeeded.includes('asesor')) {
+    await cleanupByPrefix(prefix)
   }
 }
