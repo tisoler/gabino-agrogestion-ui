@@ -1,4 +1,4 @@
-import { test } from '@playwright/test'
+import { test } from '../support/session'
 import { cleanupE2E, crearEditarDesactivar } from '../support/catalog'
 
 test.describe.serial('Catálogo Cultivos', () => {
@@ -6,7 +6,7 @@ test.describe.serial('Catálogo Cultivos', () => {
     await cleanupE2E()
   })
 
-  test('crear, editar y desactivar un cultivo', async ({ page }) => {
+  test('crear, editar y desactivar un cultivo', async ({ sessionPage: page }) => {
     await crearEditarDesactivar(page, {
       path: '/cultivos',
       searchPlaceholder: 'Buscar por cultivo o variedad...',

@@ -1,4 +1,4 @@
-import { test } from '@playwright/test'
+import { test } from '../support/session'
 import { cleanupE2E, crearEditarDesactivar } from '../support/catalog'
 
 test.describe.serial('Catálogo Seguros', () => {
@@ -6,7 +6,7 @@ test.describe.serial('Catálogo Seguros', () => {
     await cleanupE2E()
   })
 
-  test('crear, editar y desactivar una aseguradora', async ({ page }) => {
+  test('crear, editar y desactivar una aseguradora', async ({ sessionPage: page }) => {
     await crearEditarDesactivar(page, {
       path: '/seguros',
       searchPlaceholder: 'Buscar aseguradoras por nombre...',

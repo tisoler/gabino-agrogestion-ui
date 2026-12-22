@@ -94,19 +94,30 @@ async function desactivarSiEsE2E(
 }
 
 /**
- * Limpieza por prefijo de corrida: desactiva (activo=false) todo ítem de
- * catálogo creado por los tests. Como sys-admin puede tocar cualquier
- * alcance (global/asesor/empresa), cubre lo sembrado por todos los roles.
+ * Limpieza por prefijo de corrida. Corre con el token del asesor de prueba.
+ *
+ * 1) Intenta el borrado físico (`POST /e2e/limpiar`): el servidor sólo borra
+ *    ítems con ese prefijo E2E que sean del asesor (o sys-admin).
+ * 2) Si la API destino todavía no tiene el endpoint (404), cae al soft-delete
+ *    histórico (activo=false), que alcanza para no dejar ítems visibles.
  */
 export async function cleanupByPrefix(prefix = getRunPrefix()): Promise<void> {
-  const api = await apiForRole('admin')
+  const api = await apiForRole('asesor')
+  try {
+    const res = await api.post<{ eliminados?: Record<string, number> }>('/e2e/limpiar', {
+      prefijo: prefix,
+    })
+    console.log(`[e2e cleanup] borrado físico ${prefix}:`, JSON.stringify(res.eliminados ?? {}))
+    return
+  } catch (e) {
+    console.warn('[e2e cleanup] sin endpoint de borrado físico, fallback soft-delete:', e)
+  }
   const grupos: { path: string; listPath: string; variedades?: boolean }[] = [
     { path: '/cultivos', listPath: '/cultivos?all=true', variedades: true },
     { path: '/labores', listPath: '/labores?all=true' },
     { path: '/costos', listPath: '/costos?all=true' },
     { path: '/insumos', listPath: '/insumos?all=true' },
     { path: '/aseguradoras', listPath: '/aseguradoras' },
-    { path: '/categorias', listPath: '/categorias' },
   ]
   for (const g of grupos) {
     try {
@@ -125,27 +136,19 @@ export async function cleanupByPrefix(prefix = getRunPrefix()): Promise<void> {
   }
 }
 
-/** Categoría de insumos para sembrar (global, sólo sys-admin). */
-export async function ensureCategoriaE2E(): Promise<string> {
-  const prefix = getRunPrefix()
-  const nombre = process.env.E2E_CATEGORIA_NOMBRE || `${prefix} Categoria`
-  const api = await apiForRole('admin')
+/**
+ * Primera categoría de insumo activa existente (las crea sys-admin; sin
+ * cuenta admin no se siembra ninguna). El spec de Insumos la usa tal cual:
+ * no se modifica, sólo se referencia al crear el insumo de prueba.
+ */
+export async function primeraCategoriaActiva(): Promise<string> {
+  const api = await apiForRole('asesor')
   const categorias = await api.get<CatalogItem[]>('/categorias')
-  const existente = categorias.find(
-    (c) => c.nombre?.toLowerCase() === nombre.trim().toLowerCase(),
-  )
-  if (existente) return existente.nombre ?? nombre
-  const creada = await api.post<CatalogItem>('/categorias', {
-    nombre: nombre.trim(),
-    descripcion: 'Categoría E2E (sembrada por global setup)',
-  })
-  const final = creada.nombre ?? nombre
-  process.env.E2E_CATEGORIA_NOMBRE = final
-  return final
-}
-
-export function categoriaE2E(): string {
-  const prefix = getRunPrefix()
-  const nombre = process.env.E2E_CATEGORIA_NOMBRE || `${prefix} Categoria`
-  return nombre
+  const primera = categorias.find((c) => c.activo !== false && c.nombre)
+  if (!primera?.nombre) {
+    throw new Error(
+      'Sin categorías de insumo activas: crear al menos una (sys-admin) para correr el E2E de Insumos.',
+    )
+  }
+  return primera.nombre
 }
