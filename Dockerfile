@@ -7,11 +7,12 @@ WORKDIR /app
 # Copiar archivos de dependencias
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 
-# Instalar pnpm
-RUN npm install -g pnpm
+# Instalar pnpm (pineado a la versión del campo packageManager)
+RUN npm install -g pnpm@11.24.0
 
-# Instalar dependencias
-RUN pnpm install --frozen-lockfile
+# Instalar dependencias. El cache mount persiste el store de pnpm entre
+# builds en el mismo host: si la capa se invalida, no se re-descarga todo.
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile
 
 # Copiar código fuente
 COPY . .
