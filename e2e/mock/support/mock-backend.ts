@@ -124,6 +124,7 @@ interface MockFixtures {
   categorias?: unknown[]
   insumos?: unknown[]
   candidatos?: unknown[]
+  balance?: unknown
 }
 
 const EMPRESAS_DEFAULT = [
@@ -179,6 +180,8 @@ export async function installMockBackend(
         await fulfillJson(route, fixtures.categorias ?? [])
       } else if (method === 'GET' && path.startsWith('insumos')) {
         await fulfillJson(route, fixtures.insumos ?? [])
+      } else if (method === 'GET' && path.startsWith('facturacion/balance')) {
+        await fulfillJson(route, fixtures.balance ?? { resumen: {}, empresas: [], periodosDisponibles: [] })
       } else if (method === 'GET' && path.startsWith('usuarios/candidatos')) {
         await fulfillJson(route, fixtures.candidatos ?? [])
       } else if (method === 'POST' && path === 'cache/invalidate') {
