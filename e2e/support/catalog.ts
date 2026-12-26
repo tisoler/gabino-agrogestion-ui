@@ -9,6 +9,18 @@ export function nombreNormalizado(nombre: string): string {
   return t.charAt(0).toUpperCase() + t.slice(1).toLowerCase()
 }
 
+/** Replica capitalizarNombre del backend (empresas): cada palabra capitalizada, salvo "y". */
+export function nombreEmpresaNormalizado(nombre: string): string {
+  return nombre
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((p) => {
+      const lower = p.toLowerCase()
+      return lower === 'y' ? lower : lower.charAt(0).toUpperCase() + lower.slice(1)
+    })
+    .join(' ')
+}
+
 /** Nombre único de la corrida para sembrar/limpiar por prefijo. */
 export function nombreE2E(base: string): string {
   const rand = Math.random().toString(36).slice(2, 8)

@@ -1,9 +1,10 @@
 # E2E (Playwright)
 
 Tests end-to-end de los catálogos: **Cultivos, Labores, Costos, Insumos y Seguros**
-(crear → editar → desactivar), como **asesor**, y acceso denegado como
-productor. Más los tests **mock de admin** (ver abajo), que simulan la vista
-sys-admin sin backend ni credenciales reales.
+(crear → editar → desactivar), **Productores** (crear → renombrar) y **Lotes**
+(crear con campo nuevo → editar → desactivar), como **asesor**, y acceso
+denegado como productor. Más los tests **mock de admin** (ver abajo), que
+simulan la vista sys-admin sin backend ni credenciales reales.
 
 ## Tests mock de admin (`mock/`)
 
