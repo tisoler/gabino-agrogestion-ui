@@ -197,10 +197,21 @@ export default function LoteDetalle() {
     setCampoError(null)
     try {
       const { data } = await api.post('/campos', { nombre: campoNombre.trim(), idEmpresa: empresaId })
-      setFormData((prev) => ({ ...prev, idCampo: data.id }))
+      const nuevoCampo = data as Campo
+      setFormData((prev) => ({ ...prev, idCampo: nuevoCampo.id }))
       setCampoNombre('')
       setIsCampoModalOpen(false)
-      await mutateCampos()
+      // Cache optimista: el submit puede ocurrir antes de que termine la
+      // revalidación y necesita el campo ya presente en `campos` (navegación
+      // filtrada por campo), igual que en el alta de categorías de Insumos.
+      await mutateCampos(
+        (prev: Campo[] | undefined): Campo[] => {
+          const lista = prev ?? []
+          return lista.some((c) => c.id === nuevoCampo.id) ? lista : [...lista, nuevoCampo]
+        },
+        false,
+      )
+      void mutateCampos()
     } catch (err) {
       const e = err as { response?: { data?: { message?: string } }; message?: string }
       setCampoError(
