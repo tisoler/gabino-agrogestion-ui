@@ -96,7 +96,7 @@ interface FilaSegmento {
   precio: string
 }
 
-function PlanEditor({ segmentosIniciales, onGuardado }: { segmentosIniciales: SegmentoPlan[]; onGuardado: () => void }) {
+function PlanEditor({ segmentosIniciales, onGuardado, onEdit }: { segmentosIniciales: SegmentoPlan[]; onGuardado: () => void; onEdit: () => void }) {
   const [filas, setFilas] = useState<FilaSegmento[]>(() =>
     segmentosIniciales.map((s) => ({
       hasta: s.hasta == null ? '' : String(s.hasta),
@@ -108,11 +108,13 @@ function PlanEditor({ segmentosIniciales, onGuardado }: { segmentosIniciales: Se
 
   const setFila = (i: number, campo: keyof FilaSegmento, valor: string) => {
     setMsg(null)
+    onEdit()
     setFilas((prev) => prev.map((f, j) => (j === i ? { ...f, [campo]: valor } : f)))
   }
 
   const agregarSegmento = () => {
     setMsg(null)
+    onEdit()
     setFilas((prev) => {
       if (prev.length === 0) return [{ hasta: '3', precio: '30000' }, { hasta: '', precio: '30000' }]
       const abierto = prev[prev.length - 1]
@@ -125,6 +127,7 @@ function PlanEditor({ segmentosIniciales, onGuardado }: { segmentosIniciales: Se
 
   const quitarSegmento = (i: number) => {
     setMsg(null)
+    onEdit()
     setFilas((prev) => (prev.length > 1 ? prev.filter((_, j) => j !== i) : prev))
   }
 
@@ -153,7 +156,8 @@ function PlanEditor({ segmentosIniciales, onGuardado }: { segmentosIniciales: Se
     setMsg(null)
     try {
       await api.patch('/facturacion/plan', { segmentos })
-      setMsg('ok')
+      // El aviso de éxito lo muestra el padre: este editor se remonta al
+      // cambiar los segmentos (key) y perdería su estado local.
       onGuardado()
     } catch {
       setMsg('error')
@@ -232,11 +236,6 @@ function PlanEditor({ segmentosIniciales, onGuardado }: { segmentosIniciales: Se
           {guardando && <Loader2 className="size-3.5 animate-spin" />}
           Guardar plan
         </button>
-        {msg === 'ok' && (
-          <span className="inline-flex items-center gap-1 text-xs text-success">
-            <CheckCircle2 className="size-3.5" /> Plan actualizado
-          </span>
-        )}
         {msg === 'error' && (
           <span className="inline-flex items-center gap-1 text-xs text-destructive">
             <AlertCircle className="size-3.5" /> Revisá los valores: precios mayores a 0 y topes crecientes
@@ -259,6 +258,7 @@ export default function Facturacion() {
   const [pagadasAbiertas, setPagadasAbiertas] = useState<Set<number>>(new Set())
   const [pendingId, setPendingId] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [planGuardadoOk, setPlanGuardadoOk] = useState(false)
 
   const params = new URLSearchParams()
   if (desde) params.set('desde', desde)
@@ -473,8 +473,14 @@ export default function Facturacion() {
             <PlanEditor
               key={JSON.stringify(data.plan.segmentos)}
               segmentosIniciales={data.plan.segmentos}
-              onGuardado={() => void mutate()}
+              onGuardado={() => { setPlanGuardadoOk(true); void mutate() }}
+              onEdit={() => setPlanGuardadoOk(false)}
             />
+            {planGuardadoOk && (
+              <span className="inline-flex items-center gap-1 text-xs text-success">
+                <CheckCircle2 className="size-3.5" /> Plan actualizado
+              </span>
+            )}
           </section>
 
           {/* Accordion empresa → (pendientes | pagadas) por dueño */}

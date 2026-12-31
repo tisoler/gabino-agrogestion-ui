@@ -96,4 +96,15 @@ test.describe('Admin (mock) — Facturación', () => {
     await expect(page.getByRole('button', { name: 'Agregar segmento' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Guardar plan' })).toBeVisible()
   })
+
+  test('guardar el plan refresca los totales sin recargar la página', async ({ page }) => {
+    await page.goto('/facturacion')
+    await expect(page.getByText('$50.000,00').first()).toBeVisible()
+    // Cambiar el precio del primer segmento y guardar.
+    await page.getByLabel('Cuota mensual en pesos').first().fill('31000')
+    await page.getByRole('button', { name: 'Guardar plan' }).click()
+    await expect(page.getByText('Plan actualizado')).toBeVisible()
+    // Sin reload: el resumen debe reflejar el nuevo balance mockeado.
+    await expect(page.getByText('$424.242,00')).toBeVisible({ timeout: 10_000 })
+  })
 })
