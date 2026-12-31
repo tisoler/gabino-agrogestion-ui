@@ -18,6 +18,7 @@ export const test = base.extend<{ sessionPage: Page }>({
     await page.locator('#password').fill(password)
     await page.getByRole('button', { name: /iniciar sesión/i }).click()
     await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 30_000 })
+    // eslint-disable-next-line react-hooks/rules-of-hooks -- `use` de Playwright, no un hook de React
     await use(page)
   },
 })

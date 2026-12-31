@@ -1,4 +1,3 @@
-import type { FullConfig } from '@playwright/test'
 import { getRunPrefix, requireAccounts, ROLE_ENV, type RoleKey } from './support/env'
 import { cleanupByPrefix } from './support/api'
 
@@ -21,7 +20,7 @@ function requestedProjects(): string[] {
  * Sin admin: sólo asesor y productor. Los proyectos mock-* no necesitan
  * nada de esto.
  */
-export default async function globalSetup(_config: FullConfig): Promise<void> {
+export default async function globalSetup(): Promise<void> {
   const prefix = getRunPrefix()
   console.log(`[e2e] corrida ${prefix}`)
 
