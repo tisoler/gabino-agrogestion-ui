@@ -25,6 +25,8 @@ import {
   MessagesSquare,
   Telescope,
   Wallet,
+  FlaskConical,
+  Bug,
   type LucideIcon,
 } from 'lucide-react'
 import { useAuth } from '../contexts/auth-context'
@@ -62,6 +64,7 @@ const NAV_GROUPS: NavItem[][] = [
     { to: '/campanias', label: 'Producción', icon: Calendar, permission: 'lectura:campania' },
     { to: '/prescripciones', label: 'Prescripciones', icon: ClipboardList, permission: 'lectura:prescripcion' },
     { to: '/monitoreos', label: 'Monitoreo en lote', icon: ClipboardCheck, permission: 'lectura:monitoreo-lote' },
+    { to: '/pruebas/transcripcion', label: 'Prueba ASR', icon: FlaskConical, soloSysAdmin: true },
     { to: '/reportes', label: 'Reportes', icon: FileBarChart, permission: 'lectura:reporte' },
   ],
   [
@@ -75,6 +78,7 @@ const NAV_GROUPS: NavItem[][] = [
     { to: '/insumos', label: 'Insumos', icon: Database, permission: 'lectura:insumo', ocultarParaProductor: true },
     { to: '/costos', label: 'Costos', icon: DollarSign, permission: 'lectura:costo', ocultarParaProductor: true },
     { to: '/seguros', label: 'Seguros', icon: ShieldCheck, permission: 'lectura:costo', ocultarParaProductor: true },
+    { to: '/malezas-pestes', label: 'Malezas y Pestes', icon: Bug, permission: 'lectura:maleza-peste', ocultarParaProductor: true },
   ],
   [
     { to: '/mensajes-masivos', label: 'Mensajes', icon: MessagesSquare, permission: 'lectura:mensaje-masivo' },
