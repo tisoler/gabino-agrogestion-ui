@@ -40,6 +40,7 @@ interface Toma {
   estado: 'lista' | 'procesando' | 'ok' | 'errorHttp'
   whisper: Motor | null
   tinyasr: Motor | null
+  parakeet: Motor | null
   errorHttp: string | null
 }
 
@@ -161,6 +162,7 @@ export default function PruebaTranscripcion() {
                 estado: 'lista',
                 whisper: null,
                 tinyasr: null,
+                parakeet: null,
                 errorHttp: null,
               },
               ...ts,
@@ -201,7 +203,13 @@ export default function PruebaTranscripcion() {
       setTomas((ts) =>
         ts.map((t) =>
           t.id === toma.id
-            ? { ...t, estado: 'ok', whisper: res.data.whisper, tinyasr: res.data.tinyasr }
+            ? {
+                ...t,
+                estado: 'ok',
+                whisper: res.data.whisper,
+                tinyasr: res.data.tinyasr,
+                parakeet: res.data.parakeet ?? null,
+              }
             : t,
         ),
       )
@@ -227,7 +235,10 @@ export default function PruebaTranscripcion() {
   const [borradores, setBorradores] = useState<Borrador[]>([])
   const [nombresEmpresa, setNombresEmpresa] = useState<Record<number, string>>({})
   const [resultadosBor, setResultadosBor] = useState<
-    Record<number, { whisper: Motor; tinyasr: Motor } | 'procesando' | 'error'>
+    Record<
+      number,
+      { whisper: Motor; tinyasr: Motor; parakeet: Motor | null } | 'procesando' | 'error'
+    >
   >({})
   const [procesandoTodos, setProcesandoTodos] = useState(false)
   const [historial, setHistorial] = useState<
@@ -237,10 +248,13 @@ export default function PruebaTranscripcion() {
       idMonitoreo: number | null
       werWhisper: string | number | null
       werTiny: string | number | null
+      werParakeet: string | number | null
       whisperResuelto: boolean | null
       tinyResuelto: boolean | null
+      parakeetResuelto: boolean | null
       whisperMs: number | null
       tinyMs: number | null
+      parakeetMs: number | null
       createdAt: string
     }[]
   >([])
@@ -278,7 +292,11 @@ export default function PruebaTranscripcion() {
       const res = await api.post('/pruebas/transcribir-borrador', { id: b.id })
       setResultadosBor((r) => ({
         ...r,
-        [b.id]: { whisper: res.data.whisper, tinyasr: res.data.tinyasr },
+        [b.id]: {
+          whisper: res.data.whisper,
+          tinyasr: res.data.tinyasr,
+          parakeet: res.data.parakeet ?? null,
+        },
       }))
       void cargarHistorial()
     } catch {
@@ -343,7 +361,9 @@ export default function PruebaTranscripcion() {
     if (nums.length === 0) return null
     return `${((nums.reduce((s, n) => s + n, 0) / nums.length) * 100).toFixed(1)}%`
   }
-  const pctResueltos = (campo: 'whisperResuelto' | 'tinyResuelto'): string | null => {
+  const pctResueltos = (
+    campo: 'whisperResuelto' | 'tinyResuelto' | 'parakeetResuelto',
+  ): string | null => {
     if (historial.length === 0) return null
     const ok = historial.filter((h) => h[campo] === true).length
     return `${Math.round((ok / historial.length) * 100)}%`
@@ -364,7 +384,8 @@ export default function PruebaTranscripcion() {
       <div>
         <h1 className="text-2xl font-semibold text-foreground tracking-tight">Prueba de transcripción ASR</h1>
         <p className="text-sm text-muted-foreground mt-0.5">
-          Grabá audios de prueba y comparalos entre Whisper (Groq) y TinyASR local. Se guardan las métricas, no los audios.
+          Grabá audios de prueba y comparalos entre Parakeet local (con hotwords de tu alcance), Whisper
+          (Groq, con el prompt contextual de producción) y TinyASR local. Se guardan las métricas, no los audios.
         </p>
       </div>
 
@@ -426,7 +447,7 @@ export default function PruebaTranscripcion() {
                   ) : (
                     <Play className="size-4" strokeWidth={2} />
                   )}
-                  Transcribir ambos
+                  Transcribir con todos
                 </button>
                 <button
                   type="button"
@@ -440,7 +461,8 @@ export default function PruebaTranscripcion() {
               {t.estado === 'errorHttp' && (
                 <p className="text-sm text-destructive">{t.errorHttp}</p>
               )}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                {columna('Parakeet · hotwords', t.parakeet, t.esperado)}
                 {columna('Whisper · Groq', t.whisper, t.esperado)}
                 {columna('TinyASR local', t.tinyasr, t.esperado)}
               </div>
@@ -466,13 +488,14 @@ export default function PruebaTranscripcion() {
               ) : (
                 <Play className="size-4" strokeWidth={2} />
               )}
-              Transcribir todos con ambos modelos
+              Transcribir todos con todos los motores
             </button>
           )}
         </div>
         <p className="text-xs text-muted-foreground">
-          Una sola pasada, sin guardar nada: usa el audio ya subido de cada borrador y lo compara con el
-          diagnóstico actual (la referencia para el WER es ese texto).
+          Una sola pasada por borrador: usa el audio ya subido y lo compara con el diagnóstico actual
+          (la referencia para el WER es ese texto). Si Parakeet no está instalado en el server de la API,
+          esa columna muestra el error y el resto sigue igual.
         </p>
         {borradores.length === 0 ? (
           <p className="text-sm text-muted-foreground">Sin borradores con audio en tu ámbito.</p>
@@ -505,7 +528,7 @@ export default function PruebaTranscripcion() {
                     ) : (
                       <Play className="size-4" strokeWidth={2} />
                     )}
-                    Transcribir ambos
+                    Transcribir con todos
                   </button>
                 </div>
                 <p className="text-sm text-muted-foreground whitespace-pre-wrap">
@@ -515,7 +538,8 @@ export default function PruebaTranscripcion() {
                   <p className="text-sm text-destructive">No se pudo transcribir este audio.</p>
                 )}
                 {res && res !== 'procesando' && res !== 'error' && (
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                    {columna('Parakeet · hotwords', res.parakeet, b.diagnostico)}
                     {columna('Whisper · Groq', res.whisper, b.diagnostico)}
                     {columna('TinyASR local', res.tinyasr, b.diagnostico)}
                   </div>
@@ -532,9 +556,11 @@ export default function PruebaTranscripcion() {
         </h2>
         {historial.length > 0 && (
           <p className="text-xs text-muted-foreground">
-            WER promedio — Whisper: {promedio(historial.map((h) => h.werWhisper)) ?? '—'} · TinyASR:{' '}
-            {promedio(historial.map((h) => h.werTiny)) ?? '—'} · Resueltos — Whisper:{' '}
-            {pctResueltos('whisperResuelto') ?? '—'} · TinyASR: {pctResueltos('tinyResuelto') ?? '—'}
+            WER promedio — Parakeet: {promedio(historial.map((h) => h.werParakeet)) ?? '—'} · Whisper:{' '}
+            {promedio(historial.map((h) => h.werWhisper)) ?? '—'} · TinyASR:{' '}
+            {promedio(historial.map((h) => h.werTiny)) ?? '—'} · Resueltos — Parakeet:{' '}
+            {pctResueltos('parakeetResuelto') ?? '—'} · Whisper: {pctResueltos('whisperResuelto') ?? '—'} ·
+            TinyASR: {pctResueltos('tinyResuelto') ?? '—'}
           </p>
         )}
         {historial.length === 0 ? (
@@ -552,14 +578,18 @@ export default function PruebaTranscripcion() {
                   {h.origen === 'borrador' ? `Borrador #${h.idMonitoreo}` : 'Toma'}
                 </span>
                 <span className="tabular-nums">
-                  WER W: {h.werWhisper != null ? `${(Number(h.werWhisper) * 100).toFixed(1)}%` : '—'} · T:{' '}
+                  WER P: {h.werParakeet != null ? `${(Number(h.werParakeet) * 100).toFixed(1)}%` : '—'} · W:{' '}
+                  {h.werWhisper != null ? `${(Number(h.werWhisper) * 100).toFixed(1)}%` : '—'} · T:{' '}
                   {h.werTiny != null ? `${(Number(h.werTiny) * 100).toFixed(1)}%` : '—'}
                 </span>
                 <span>
-                  Resuelto W: {h.whisperResuelto ? 'sí' : 'no'} · T: {h.tinyResuelto ? 'sí' : 'no'}
+                  Resuelto P: {h.parakeetResuelto ? 'sí' : 'no'} · W: {h.whisperResuelto ? 'sí' : 'no'} · T:{' '}
+                  {h.tinyResuelto ? 'sí' : 'no'}
                 </span>
                 <span className="tabular-nums text-muted-foreground">
-                  {h.whisperMs != null ? `${h.whisperMs} ms` : '—'} / {h.tinyMs != null ? `${h.tinyMs} ms` : '—'}
+                  {h.parakeetMs != null ? `${h.parakeetMs} ms` : '—'} /{' '}
+                  {h.whisperMs != null ? `${h.whisperMs} ms` : '—'} /{' '}
+                  {h.tinyMs != null ? `${h.tinyMs} ms` : '—'}
                 </span>
               </div>
             ))}
