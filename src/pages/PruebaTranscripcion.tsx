@@ -10,6 +10,7 @@ interface Identificacion {
   productor: string | null
   campo: string | null
   puntaje: number
+  candidatos?: { idLote: number; puntaje: number; exacto: boolean }[]
 }
 
 interface Motor {
@@ -69,6 +70,32 @@ function wer(esperado: string, obtenido: string): number {
     }
   }
   return dp[a.length] / a.length
+}
+
+/** Clave de comparación de sugerencias: resuelto, puntaje, margen, exacto. */
+function claveSugerencia(m: Motor | null | undefined): [number, number, number, number] {
+  const id = m?.identificacion
+  const top = id?.candidatos?.[0]
+  const margen = top ? top.puntaje - (id?.candidatos?.[1]?.puntaje ?? 0) : 0
+  return [id?.resuelto ? 1 : 0, top?.puntaje ?? id?.puntaje ?? 0, margen, top?.exacto ? 1 : 0]
+}
+
+/** Motor con la sugerencia de identificación más fuerte, o empate. */
+function ganadorSugerencia(
+  parakeet: Motor | null | undefined,
+  whisper: Motor | null | undefined,
+): 'Parakeet' | 'Whisper' | 'Empate' | null {
+  const hayP = !!parakeet?.texto
+  const hayW = !!whisper?.texto
+  if (!hayP && !hayW) return null
+  if (hayP && !hayW) return 'Parakeet'
+  if (hayW && !hayP) return 'Whisper'
+  const a = claveSugerencia(parakeet)
+  const b = claveSugerencia(whisper)
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return a[i] > b[i] ? 'Parakeet' : 'Whisper'
+  }
+  return 'Empate'
 }
 
 const MOTOR_MIME = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']
@@ -252,6 +279,8 @@ export default function PruebaTranscripcion() {
       whisperResuelto: boolean | null
       tinyResuelto: boolean | null
       parakeetResuelto: boolean | null
+      whisperPuntaje: string | number | null
+      parakeetPuntaje: string | number | null
       whisperMs: number | null
       tinyMs: number | null
       parakeetMs: number | null
@@ -354,6 +383,21 @@ export default function PruebaTranscripcion() {
     </div>
   )
 
+  const lineaGanador = (
+    parakeet: Motor | null | undefined,
+    whisper: Motor | null | undefined,
+  ) => {
+    const g = ganadorSugerencia(parakeet, whisper)
+    if (!g) return null
+    return (
+      <p className="text-xs text-muted-foreground">
+        Sugerencia más fuerte:{' '}
+        <span className="font-semibold text-foreground">{g}</span> (resuelto → puntaje → margen →
+        exacto)
+      </p>
+    )
+  }
+
   const promedio = (vals: (string | number | null)[]): string | null => {
     const nums = vals
       .map((v) => (v == null ? NaN : Number(v)))
@@ -367,6 +411,35 @@ export default function PruebaTranscripcion() {
     if (historial.length === 0) return null
     const ok = historial.filter((h) => h[campo] === true).length
     return `${Math.round((ok / historial.length) * 100)}%`
+  }
+
+  // Ganador histórico de sugerencias Parakeet vs Whisper, con los campos
+  // guardados (resuelto → puntaje → WER). Filas viejas sin puntaje no cuentan.
+  let ganaParakeet = 0
+  let ganaWhisper = 0
+  let empateSugerencia = 0
+  for (const h of historial) {
+    if (h.parakeetPuntaje == null && h.whisperPuntaje == null) continue
+    const resP = h.parakeetResuelto ? 1 : 0
+    const resW = h.whisperResuelto ? 1 : 0
+    const ptsP = Number(h.parakeetPuntaje ?? 0)
+    const ptsW = Number(h.whisperPuntaje ?? 0)
+    if (resP !== resW) {
+      if (resP > resW) ganaParakeet++
+      else ganaWhisper++
+    } else if (ptsP !== ptsW) {
+      if (ptsP > ptsW) ganaParakeet++
+      else ganaWhisper++
+    } else if (
+      h.werParakeet != null &&
+      h.werWhisper != null &&
+      Number(h.werParakeet) !== Number(h.werWhisper)
+    ) {
+      if (Number(h.werParakeet) < Number(h.werWhisper)) ganaParakeet++
+      else ganaWhisper++
+    } else {
+      empateSugerencia++
+    }
   }
 
   if (!isSysAdmin) {
@@ -461,6 +534,7 @@ export default function PruebaTranscripcion() {
               {t.estado === 'errorHttp' && (
                 <p className="text-sm text-destructive">{t.errorHttp}</p>
               )}
+              {lineaGanador(t.parakeet, t.whisper)}
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
                 {columna('Parakeet · hotwords', t.parakeet, t.esperado)}
                 {columna('Whisper · Groq', t.whisper, t.esperado)}
@@ -538,11 +612,14 @@ export default function PruebaTranscripcion() {
                   <p className="text-sm text-destructive">No se pudo transcribir este audio.</p>
                 )}
                 {res && res !== 'procesando' && res !== 'error' && (
-                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-                    {columna('Parakeet · hotwords', res.parakeet, b.diagnostico)}
-                    {columna('Whisper · Groq', res.whisper, b.diagnostico)}
-                    {columna('TinyASR local', res.tinyasr, b.diagnostico)}
-                  </div>
+                  <>
+                    {lineaGanador(res.parakeet, res.whisper)}
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                      {columna('Parakeet · hotwords', res.parakeet, b.diagnostico)}
+                      {columna('Whisper · Groq', res.whisper, b.diagnostico)}
+                      {columna('TinyASR local', res.tinyasr, b.diagnostico)}
+                    </div>
+                  </>
                 )}
               </section>
             )
@@ -560,7 +637,8 @@ export default function PruebaTranscripcion() {
             {promedio(historial.map((h) => h.werWhisper)) ?? '—'} · TinyASR:{' '}
             {promedio(historial.map((h) => h.werTiny)) ?? '—'} · Resueltos — Parakeet:{' '}
             {pctResueltos('parakeetResuelto') ?? '—'} · Whisper: {pctResueltos('whisperResuelto') ?? '—'} ·
-            TinyASR: {pctResueltos('tinyResuelto') ?? '—'}
+            TinyASR: {pctResueltos('tinyResuelto') ?? '—'} · Sugerencia ganadora — Parakeet: {ganaParakeet} ·
+            Whisper: {ganaWhisper} · Empate: {empateSugerencia}
           </p>
         )}
         {historial.length === 0 ? (
