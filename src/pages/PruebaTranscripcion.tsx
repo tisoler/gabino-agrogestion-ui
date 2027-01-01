@@ -72,12 +72,50 @@ function wer(esperado: string, obtenido: string): number {
   return dp[a.length] / a.length
 }
 
-/** Clave de comparación de sugerencias: resuelto, puntaje, margen, exacto. */
-function claveSugerencia(m: Motor | null | undefined): [number, number, number, number] {
+const sinTildesUI = (s: string): string =>
+  s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+const foneticaUI = (s: string): string =>
+  sinTildesUI(s)
+    .replace(/b/g, 'v')
+    .replace(/h/g, '')
+    .replace(/ll/g, 'l')
+    .replace(/rr/g, 'r')
+    .replace(/(.)\1+/g, '$1')
+
+/** ¿El texto menciona tal cual (o fonéticamente) una palabra del lote/productor/campo sugerido? */
+function exactoIdUI(m: Motor | null | undefined): number {
+  const id = m?.identificacion
+  if (!m?.texto || !id) return 0
+  const tokens = new Set(
+    sinTildesUI(m.texto)
+      .split(/[^a-z0-9ñ]+/)
+      .filter((w) => w.length >= 3)
+      .map(foneticaUI),
+  )
+  const nombres = [id.lote, id.productor, id.campo].filter((n): n is string => !!n)
+  const coincide = nombres.some((n) =>
+    sinTildesUI(n)
+      .split(/[^a-z0-9ñ]+/)
+      .filter((w) => w.length >= 4)
+      .some((w) => tokens.has(foneticaUI(w))),
+  )
+  return coincide ? 1 : 0
+}
+
+/** Clave de comparación de sugerencias: resuelto, puntaje, margen, exacto, nombre exacto. */
+function claveSugerencia(
+  m: Motor | null | undefined,
+): [number, number, number, number, number] {
   const id = m?.identificacion
   const top = id?.candidatos?.[0]
   const margen = top ? top.puntaje - (id?.candidatos?.[1]?.puntaje ?? 0) : 0
-  return [id?.resuelto ? 1 : 0, top?.puntaje ?? id?.puntaje ?? 0, margen, top?.exacto ? 1 : 0]
+  return [
+    id?.resuelto ? 1 : 0,
+    top?.puntaje ?? id?.puntaje ?? 0,
+    margen,
+    top?.exacto ? 1 : 0,
+    exactoIdUI(m),
+  ]
 }
 
 /** Motor con la sugerencia de identificación más fuerte, o empate. */
@@ -653,7 +691,11 @@ export default function PruebaTranscripcion() {
                   {String(h.createdAt).slice(0, 16).replace('T', ' ')}
                 </span>
                 <span className="font-medium text-foreground">
-                  {h.origen === 'borrador' ? `Borrador #${h.idMonitoreo}` : 'Toma'}
+                  {h.origen === 'borrador'
+                    ? `Borrador #${h.idMonitoreo}`
+                    : h.origen === 'produccion'
+                      ? `Producción #${h.idMonitoreo}`
+                      : 'Toma'}
                 </span>
                 <span className="tabular-nums">
                   WER P: {h.werParakeet != null ? `${(Number(h.werParakeet) * 100).toFixed(1)}%` : '—'} · W:{' '}
